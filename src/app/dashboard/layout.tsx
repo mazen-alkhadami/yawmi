@@ -63,6 +63,8 @@ export interface CompanyContextData {
     custom_max_employees?: number | null;
     custom_plan_notes?: string | null;
     daily_required_hours?: number | null;
+    timezone?: string | null;
+    onboarding_completed?: boolean | null;
     status: string;
     subscription_ends_at?: string | null;
     primary_color?: string | null;
@@ -163,7 +165,7 @@ export default function DashboardLayout({
           .select(`
             id, full_name, role, company_id, status, has_completed_tour,
             companies:company_id (
-              id, name, invite_code, plan, max_branches, max_employees, custom_max_branches, custom_max_employees, custom_plan_notes, daily_required_hours, status, subscription_ends_at,
+              id, name, invite_code, plan, max_branches, max_employees, custom_max_branches, custom_max_employees, custom_plan_notes, daily_required_hours, timezone, onboarding_completed, status, subscription_ends_at,
               primary_color, logo_url, phone, email, commercial_register, address
             )
           `)
@@ -188,6 +190,14 @@ export default function DashboardLayout({
       const compData = (prof as any).companies || null;
       setCompany(compData);
       applyDynamicThemeColor(compData?.primary_color);
+
+      if (
+        (prof.role === "company_manager" || prof.role === "company_admin") &&
+        compData?.onboarding_completed === false
+      ) {
+        router.push("/onboarding");
+        return;
+      }
 
       const platData = (platRes.data as PlatformContactSettings | null) || null;
       setPlatformSettings(platData);
