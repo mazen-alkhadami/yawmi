@@ -12,6 +12,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { AttachmentPreviewModal } from "@/components/AttachmentPreviewModal";
 import { WhatsAppSummaryModal, SummaryStatsBlock } from "@/components/WhatsAppSummaryModal";
 import { GlobalBroadcastBanner } from "@/components/GlobalBroadcastBanner";
+import { NotificationBell } from "@/components/NotificationBell";
 import {
   UserCheck,
   Building2,
@@ -669,6 +670,7 @@ export default function BranchSupervisorPage() {
           </div>
 
           <div className="flex items-center gap-2 relative">
+            <NotificationBell companyId={profile?.company_id} lang={language} />
             <div className="relative">
               <button
                 type="button"

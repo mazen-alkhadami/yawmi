@@ -6,6 +6,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { createClient } from "@/lib/supabase/client";
 import { getCachedData, setCachedData } from "@/lib/instantCache";
 import { WhatsAppSummaryModal, SummaryStatsBlock } from "@/components/WhatsAppSummaryModal";
+import { calculateWorkHoursAndOvertime, formatMinutesAsHoursMins } from "@/lib/attendance/workHours";
 import {
   FileBarChart2,
   Calendar,
@@ -35,6 +36,7 @@ interface EmployeeReportRow {
   jobTitle: string;
   branchName: string;
   presentDays: number;
+  fullDays: number;
   absentDays: number;
   totalLateMinutes: number;
   graceUses: number;
@@ -156,7 +158,7 @@ export default function MonthlyReportsPage() {
 
       let attQuery = supabase
         .from("attendance_logs")
-        .select("id, employee_id, branch_id, shift_date, status, check_in_at, late_minutes, grace_used, overtime_minutes, overtime_approved, is_manual_edit")
+        .select("id, employee_id, branch_id, shift_date, status, check_in_at, check_out_at, late_minutes, grace_used, overtime_minutes, overtime_approved, is_manual_edit")
         .eq("company_id", company!.id)
         .gte("shift_date", startDayStr)
         .lt("shift_date", endDayStr);
@@ -210,16 +212,22 @@ export default function MonthlyReportsPage() {
       const logs = attRes.data || [];
       setRawLogs(logs);
 
-      // 4. Aggregate logs per employee
+      // 4. Aggregate logs per employee (including single/split shift daily hours & overtime)
+      const requiredDailyHours = Number(company?.daily_required_hours || 8);
       const aggregated: EmployeeReportRow[] = employeesData.map((emp: any) => {
         const empLogs = logs.filter((l) => l.employee_id === emp.id);
         const absentDays = empLogs.filter((l: any) => l.status === "absent").length;
-        const presentDays = empLogs.filter((l: any) => l.status !== "absent" && l.check_in_at).length;
+        const presentDates = new Set(
+          empLogs.filter((l: any) => l.status !== "absent" && l.check_in_at).map((l: any) => l.shift_date)
+        );
+        const presentDays = presentDates.size;
+        const workSummary = calculateWorkHoursAndOvertime(empLogs, requiredDailyHours);
         const totalLate = empLogs.reduce((sum, l) => sum + (l.late_minutes || 0), 0);
         const graceUses = empLogs.filter((l) => l.grace_used).length;
-        const approvedOt = empLogs
+        const manualOt = empLogs
           .filter((l) => l.overtime_approved)
           .reduce((sum, l) => sum + (l.overtime_minutes || 0), 0);
+        const approvedOt = Math.max(workSummary.totalOvertimeMinutes, manualOt);
         const manualEdits = empLogs.filter((l) => l.is_manual_edit).length;
 
         return {
@@ -228,6 +236,7 @@ export default function MonthlyReportsPage() {
           jobTitle: emp.job_title || "--",
           branchName: emp.branch?.name || "--",
           presentDays,
+          fullDays: workSummary.fullDays,
           absentDays,
           totalLateMinutes: totalLate,
           graceUses,
@@ -705,6 +714,7 @@ export default function MonthlyReportsPage() {
                   <th className="p-3.5">اسم الموظف</th>
                   <th className="p-3.5">الفرع</th>
                   <th className="p-3.5 text-center">{t("present_days")}</th>
+                  <th className="p-3.5 text-center">{language === "ar" ? "دوام كامل" : "Full Days"}</th>
                   <th className="p-3.5 text-center">{t("late_mins")}</th>
                   <th className="p-3.5 text-center">{t("grace_uses")}</th>
                   <th className="p-3.5 text-center">{t("approved_ot")}</th>
@@ -726,6 +736,9 @@ export default function MonthlyReportsPage() {
                     <td className="p-3.5 text-center font-bold text-emerald-600 font-mono">
                       {row.presentDays}
                     </td>
+                    <td className="p-3.5 text-center font-bold text-indigo-600 font-mono">
+                      {row.fullDays ?? 0}
+                    </td>
                     <td className="p-3.5 text-center font-bold font-mono">
                       {row.totalLateMinutes > 0 ? (
                         <span className="text-amber-600">{row.totalLateMinutes} د</span>
@@ -745,7 +758,7 @@ export default function MonthlyReportsPage() {
                     <td className="p-3.5 text-center font-mono">
                       {row.approvedOvertimeMinutes > 0 ? (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-                          {row.approvedOvertimeMinutes} د
+                          {formatMinutesAsHoursMins(row.approvedOvertimeMinutes, language)}
                         </span>
                       ) : (
                         <span className="text-slate-400">0</span>

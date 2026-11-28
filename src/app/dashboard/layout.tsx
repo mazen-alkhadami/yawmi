@@ -9,6 +9,8 @@ import { YawmiLogo } from "@/components/yawmi-logo";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NotificationsBell } from "@/components/notifications-bell";
+import { NotificationBell } from "@/components/NotificationBell";
+import { AppSplashScreen } from "@/components/AppSplashScreen";
 import { ProductTour, TourStep } from "@/components/ProductTour";
 import { getCachedData, setCachedData, clearUserCache } from "@/lib/instantCache";
 import { applyDynamicThemeColor } from "@/lib/themeColor";
@@ -57,6 +59,10 @@ export interface CompanyContextData {
     plan: string;
     max_branches: number;
     max_employees: number;
+    custom_max_branches?: number | null;
+    custom_max_employees?: number | null;
+    custom_plan_notes?: string | null;
+    daily_required_hours?: number | null;
     status: string;
     subscription_ends_at?: string | null;
     primary_color?: string | null;
@@ -157,7 +163,7 @@ export default function DashboardLayout({
           .select(`
             id, full_name, role, company_id, status, has_completed_tour,
             companies:company_id (
-              id, name, invite_code, plan, max_branches, max_employees, status, subscription_ends_at,
+              id, name, invite_code, plan, max_branches, max_employees, custom_max_branches, custom_max_employees, custom_plan_notes, daily_required_hours, status, subscription_ends_at,
               primary_color, logo_url, phone, email, commercial_register, address
             )
           `)
@@ -425,7 +431,7 @@ export default function DashboardLayout({
               <HelpCircle className="w-4 h-4" />
             </button>
 
-            <NotificationsBell companyId={company?.id} lang={language} />
+            <NotificationBell companyId={company?.id} lang={language} />
             <div className="hidden lg:flex items-center gap-2">
               {isUpgradeEligible && (
                 <button

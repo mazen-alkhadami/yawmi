@@ -8,6 +8,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { createClient } from "@/lib/supabase/client";
 import { getCachedData, setCachedData } from "@/lib/instantCache";
 import { DigitalIdModal } from "@/components/DigitalIdModal";
+import { calculateWorkHoursAndOvertime, formatMinutesAsHoursMins } from "@/lib/attendance/workHours";
 import {
   User,
   ArrowRight,
@@ -187,13 +188,17 @@ export default function EmployeeHRPage() {
       if (attRes.data) {
         setAttendanceLogs(attRes.data);
         const presentOnly = attRes.data.filter((l: any) => l.status !== "absent");
+        const workSummary = calculateWorkHoursAndOvertime(
+          attRes.data,
+          Number(company?.daily_required_hours || 8)
+        );
         const totalLate = presentOnly.reduce((acc, log) => acc + (log.late_minutes || 0), 0);
-        const totalOvertime = presentOnly.reduce((acc, log) => acc + (log.overtime_minutes || 0), 0);
+        const recordedOt = presentOnly.reduce((acc, log) => acc + (log.overtime_minutes || 0), 0);
         const totalGrace = presentOnly.filter((log) => log.grace_used).length;
         nextSummary = {
-          totalPresent: presentOnly.length,
+          totalPresent: new Set(presentOnly.map((l: any) => l.shift_date)).size || presentOnly.length,
           totalLateMinutes: totalLate,
-          totalOvertimeMinutes: totalOvertime,
+          totalOvertimeMinutes: Math.max(workSummary.totalOvertimeMinutes, recordedOt),
           gracePeriodsUsed: totalGrace,
         };
         setSummary(nextSummary);
@@ -524,7 +529,7 @@ export default function EmployeeHRPage() {
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800 text-center">
               <span className="text-[11px] text-slate-400 block">{t("total_overtime_minutes")}</span>
               <span className="text-xl font-bold font-mono text-indigo-600">
-                {summary.totalOvertimeMinutes} <span className="text-xs">د</span>
+                {formatMinutesAsHoursMins(summary.totalOvertimeMinutes, language)}
               </span>
             </div>
 
@@ -803,7 +808,13 @@ export default function EmployeeHRPage() {
         const monthLogs = attendanceLogs.filter((l: any) =>
           (l.shift_date || "").startsWith(reportMonth)
         );
-        const presentDays = monthLogs.filter((l: any) => l.status !== "absent" && l.check_in_at).length;
+        const workSummary = calculateWorkHoursAndOvertime(
+          monthLogs,
+          Number(company?.daily_required_hours || 8)
+        );
+        const presentDays = new Set(
+          monthLogs.filter((l: any) => l.status !== "absent" && l.check_in_at).map((l: any) => l.shift_date)
+        ).size;
         const absentDays = monthLogs.filter((l: any) => l.status === "absent").length;
         const graceDays = monthLogs.filter((l: any) => l.grace_used).length;
         const lateMins = monthLogs.reduce((acc: number, l: any) => acc + (l.late_minutes || 0), 0);
@@ -903,10 +914,18 @@ export default function EmployeeHRPage() {
                 </div>
 
                 {/* Summary KPIs */}
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">
+                <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-center">
                   <div className="p-3 rounded-xl border border-slate-200 bg-white">
                     <span className="block text-[11px] text-slate-500">{language === "ar" ? "أيام الحضور" : "Present"}</span>
                     <span className="text-lg font-black" style={{ color: brandHex }}>{presentDays}</span>
+                  </div>
+                  <div className="p-3 rounded-xl border border-slate-200 bg-white">
+                    <span className="block text-[11px] text-slate-500">{language === "ar" ? "دوام كامل" : "Full Days"}</span>
+                    <span className="text-lg font-black text-indigo-700">{workSummary.fullDays}</span>
+                  </div>
+                  <div className="p-3 rounded-xl border border-slate-200 bg-white">
+                    <span className="block text-[11px] text-slate-500">{language === "ar" ? "العمل الإضافي" : "Overtime"}</span>
+                    <span className="text-base font-black text-teal-700">{formatMinutesAsHoursMins(workSummary.totalOvertimeMinutes, language)}</span>
                   </div>
                   <div className="p-3 rounded-xl border border-slate-200 bg-white">
                     <span className="block text-[11px] text-slate-500">{language === "ar" ? "فترة السماح" : "Grace"}</span>
@@ -917,12 +936,8 @@ export default function EmployeeHRPage() {
                     <span className="text-lg font-black text-orange-600">{lateMins}</span>
                   </div>
                   <div className="p-3 rounded-xl border border-slate-200 bg-white">
-                    <span className="block text-[11px] text-slate-500">{language === "ar" ? "أيام الغياب" : "Absent"}</span>
-                    <span className="text-lg font-black text-rose-600">{absentDays}</span>
-                  </div>
-                  <div className="p-3 rounded-xl border border-slate-200 bg-white col-span-2 sm:col-span-1">
-                    <span className="block text-[11px] text-slate-500">{language === "ar" ? "رصيد الإجازات" : "Leave Balance"}</span>
-                    <span className="text-lg font-black text-emerald-600">{leaveBalance}</span>
+                    <span className="block text-[11px] text-slate-500">{language === "ar" ? "الغياب / الإجازات" : "Absent / Leave"}</span>
+                    <span className="text-base font-black text-rose-600">{absentDays} / <span className="text-emerald-600">{leaveBalance}</span></span>
                   </div>
                 </div>
 

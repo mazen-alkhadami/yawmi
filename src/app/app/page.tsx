@@ -10,6 +10,8 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ProductTour, TourStep } from "@/components/ProductTour";
 import { DigitalIdModal } from "@/components/DigitalIdModal";
+import { NotificationBell } from "@/components/NotificationBell";
+import { AppSplashScreen } from "@/components/AppSplashScreen";
 import { verifyQrToken } from "@/lib/attendance/qr";
 import { calculateHaversineDistanceMeters } from "@/lib/attendance/geo";
 import { getOrCreateDeviceId, verifyDeviceBinding } from "@/lib/attendance/device";
@@ -154,6 +156,10 @@ export default function EmployeeApp() {
   const [selectedThemeColor, setSelectedThemeColor] = useState<string>("#4F46E5");
   const [savingTheme, setSavingTheme] = useState(false);
   const [themeSaveStatus, setThemeSaveStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordFeedback, setPasswordFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [branch, setBranch] = useState<any>(null);
   const [shift, setShift] = useState<any>(null);
   const [availableShifts, setAvailableShifts] = useState<any[]>([]);
@@ -1508,20 +1514,7 @@ export default function EmployeeApp() {
   };
 
   if (!lockChecked) {
-    return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-6 font-cairo select-none">
-        <div className="flex flex-col items-center gap-4 animate-pulse">
-          <YawmiLogo size="md" showText={true} />
-          <div className="px-4 py-2 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/60 text-center">
-            <p className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-              {language === "ar"
-                ? "منصة يومي الذكية لإدارة الحضور والانصراف"
-                : "Yawmi Smart Attendance & Workforce Platform"}
-            </p>
-          </div>
-        </div>
-      </div>
-    );
+    return <AppSplashScreen language={language} />;
   }
 
   if (isLocked) {
@@ -1661,21 +1654,13 @@ export default function EmployeeApp() {
             <HelpCircle className="w-4 h-4" />
           </button>
 
-          {/* Announcements & Notifications Feed Button */}
-          <button
+          {/* Unified Announcements & Notifications Bell */}
+          <NotificationBell
+            unreadCount={unreadFeedCount}
             onClick={handleOpenFeed}
-            className="relative flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shadow-sm"
+            lang={language}
             title={language === "ar" ? "التعميمات والإشعارات" : "Announcements & Updates"}
-            aria-label={language === "ar" ? "التعميمات والإشعارات" : "Announcements & Updates"}
-          >
-            <Bell className="w-4 h-4" />
-            {(unreadFeedCount > 0 ||
-              outgoingRequests.some((r) => r.status === "pending" || r.status === "in_review" || r.status === "approved")) && (
-              <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center shadow-sm ring-2 ring-white dark:ring-slate-900">
-                {unreadFeedCount > 0 ? (unreadFeedCount > 9 ? "9+" : unreadFeedCount) : ""}
-              </span>
-            )}
-          </button>
+          />
 
           <ThemeToggle />
 
@@ -2338,12 +2323,30 @@ export default function EmployeeApp() {
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+                      <span>{language === "ar" ? "الرمز الوظيفي:" : "Employee Code:"}</span>
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                        {profile?.id ? `EMP-${profile.id.slice(0, 6).toUpperCase()}` : "--"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+                      <span>{language === "ar" ? "البريد الإلكتروني:" : "Email:"}</span>
+                      <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[180px]">
+                        {profile?.email || user?.email || "--"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
                       <span>ربط الجهاز:</span>
                       <span className="font-mono text-[10px] text-slate-500 truncate max-w-[150px]">
                         {profile?.device_id ? t("device_bound") : t("device_unbound")}
                       </span>
                     </div>
                   </div>
+
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800/60 px-3 py-2 rounded-xl border border-slate-100 dark:border-slate-800">
+                    {language === "ar"
+                      ? "لتعديل بياناتك الوظيفية يرجى التواصل مع الإدارة"
+                      : "To update your employment details, please contact your administrator."}
+                  </p>
 
                   <button
                     type="button"
@@ -2354,6 +2357,94 @@ export default function EmployeeApp() {
                     <span>{language === "ar" ? "عرض وطباعة بطاقة الموظف الذكية" : "View Smart Digital ID"}</span>
                   </button>
                 </div>
+
+                {/* Change Password Card */}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setPasswordFeedback(null);
+                    if (newPassword.length < 6) {
+                      setPasswordFeedback({
+                        ok: false,
+                        text: language === "ar" ? "كلمة المرور يجب أن تكون 6 أحرف على الأقل." : "Password must be at least 6 characters.",
+                      });
+                      return;
+                    }
+                    if (newPassword !== confirmPassword) {
+                      setPasswordFeedback({
+                        ok: false,
+                        text: language === "ar" ? "كلمتا المرور غير متطابقتين." : "Passwords do not match.",
+                      });
+                      return;
+                    }
+                    setChangingPassword(true);
+                    try {
+                      const { error } = await supabase.auth.updateUser({ password: newPassword });
+                      if (error) throw error;
+                      setNewPassword("");
+                      setConfirmPassword("");
+                      setPasswordFeedback({
+                        ok: true,
+                        text: language === "ar" ? "تم تحديث كلمة المرور بنجاح ✓" : "Password updated successfully ✓",
+                      });
+                    } catch (err: any) {
+                      setPasswordFeedback({
+                        ok: false,
+                        text: err?.message || (language === "ar" ? "تعذر تحديث كلمة المرور" : "Failed to update password"),
+                      });
+                    } finally {
+                      setChangingPassword(false);
+                    }
+                  }}
+                  className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 text-xs"
+                >
+                  <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200 pb-2 border-b border-slate-100 dark:border-slate-800">
+                    <Key className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>{language === "ar" ? "تغيير كلمة المرور" : "Change Password"}</span>
+                  </div>
+
+                  {passwordFeedback && (
+                    <div
+                      className={`p-2.5 rounded-xl font-bold ${
+                        passwordFeedback.ok
+                          ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                          : "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                      }`}
+                    >
+                      {passwordFeedback.text}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder={language === "ar" ? "كلمة المرور الجديدة" : "New password"}
+                      className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder={language === "ar" ? "تأكيد كلمة المرور" : "Confirm password"}
+                      className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={changingPassword}
+                    style={{ backgroundColor: selectedThemeColor }}
+                    className="w-full py-2.5 rounded-xl text-white font-bold flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 disabled:opacity-60 transition"
+                  >
+                    {changingPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{language === "ar" ? "تحديث كلمة المرور" : "Update Password"}</span>
+                  </button>
+                </form>
 
                 {/* Security Settings: Quick Unlock */}
                 <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 text-xs">

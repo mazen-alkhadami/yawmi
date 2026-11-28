@@ -78,6 +78,7 @@ export default function CompanySettingsPage() {
   const [logoUrl, setLogoUrl] = useState("");
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [logoError, setLogoError] = useState("");
+  const [dailyRequiredHours, setDailyRequiredHours] = useState<number>(8);
   const [primaryColor, setPrimaryColor] = useState("#4F46E5");
   const [copiedCode, setCopiedCode] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -117,6 +118,7 @@ export default function CompanySettingsPage() {
       setCommercialRegister(company.commercial_register || "");
       setCompanyAddress(company.address || "");
       setLogoUrl(company.logo_url || "");
+      setDailyRequiredHours(Number(company.daily_required_hours) > 0 ? Number(company.daily_required_hours) : 8);
       if (company.primary_color) {
         setPrimaryColor(company.primary_color);
       }
@@ -251,6 +253,7 @@ export default function CompanySettingsPage() {
         commercial_register: commercialRegister.trim() || null,
         address: companyAddress.trim() || null,
         logo_url: logoUrl.trim() || null,
+        daily_required_hours: Number(dailyRequiredHours) > 0 ? Number(dailyRequiredHours) : 8,
         primary_color: primaryColor,
       };
 
@@ -258,7 +261,7 @@ export default function CompanySettingsPage() {
         .from("companies")
         .update(payload)
         .eq("id", company.id)
-        .select("id, name, primary_color, logo_url, phone, email, commercial_register, address, invite_code, plan, max_branches, max_employees, status, subscription_ends_at")
+        .select("id, name, primary_color, logo_url, phone, email, commercial_register, address, daily_required_hours, custom_max_branches, custom_max_employees, custom_plan_notes, invite_code, plan, max_branches, max_employees, status, subscription_ends_at")
         .single();
 
       if (error) throw error;
@@ -483,6 +486,28 @@ export default function CompanySettingsPage() {
                 </div>
               </div>
 
+              {/* Daily Required Hours */}
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{dir === "rtl" ? "ساعات العمل اليومية المطلوبة (للاحتساب الكامل والعمل الإضافي)" : "Required Daily Work Hours (Full Shift & Overtime)"}</span>
+                </label>
+                <div className="flex items-center gap-2.5">
+                  <input
+                    type="number"
+                    min={1}
+                    max={24}
+                    step={0.5}
+                    value={dailyRequiredHours}
+                    onChange={(e) => setDailyRequiredHours(Number(e.target.value))}
+                    className="w-28 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs font-mono font-bold"
+                  />
+                  <span className="text-xs text-slate-500">
+                    {dir === "rtl" ? "ساعة / يوم (الافتراضي 8 ساعات — يدعم الدوام المتصل أو الفترتين)" : "hours / day (default 8h — supports single or split shifts)"}
+                  </span>
+                </div>
+              </div>
+
               {/* Primary Color Picker */}
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1.5">
@@ -606,14 +631,14 @@ export default function CompanySettingsPage() {
                 <div className="flex items-center justify-between text-xs font-bold">
                   <span>الفروع المفعلة:</span>
                   <span className="font-mono">
-                    {branchesCount} / {company?.max_branches || 1}
+                    {branchesCount} / {company?.custom_max_branches ?? company?.max_branches ?? 1}
                   </span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
                   <div
                     className="h-full bg-indigo-600 rounded-full transition-all"
                     style={{
-                      width: `${Math.min(100, (branchesCount / (company?.max_branches || 1)) * 100)}%`,
+                      width: `${Math.min(100, (branchesCount / (company?.custom_max_branches ?? company?.max_branches ?? 1)) * 100)}%`,
                     }}
                   />
                 </div>
@@ -624,23 +649,29 @@ export default function CompanySettingsPage() {
                 <div className="flex items-center justify-between text-xs font-bold">
                   <span>الموظفون المسجلون:</span>
                   <span className="font-mono">
-                    {employeesCount} / {company?.max_employees || 5}
+                    {employeesCount} / {company?.custom_max_employees ?? company?.max_employees ?? 5}
                   </span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all ${
-                      employeesCount >= (company?.max_employees || 5)
+                      employeesCount >= (company?.custom_max_employees ?? company?.max_employees ?? 5)
                         ? "bg-amber-500"
                         : "bg-emerald-500"
                     }`}
                     style={{
-                      width: `${Math.min(100, (employeesCount / (company?.max_employees || 5)) * 100)}%`,
+                      width: `${Math.min(100, (employeesCount / (company?.custom_max_employees ?? company?.max_employees ?? 5)) * 100)}%`,
                     }}
                   />
                 </div>
               </div>
             </div>
+
+            {company?.custom_plan_notes && (
+              <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-800 dark:text-indigo-200 font-semibold">
+                {company.custom_plan_notes}
+              </div>
+            )}
           </div>
 
           {/* Pricing Comparison Cards */}

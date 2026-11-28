@@ -100,7 +100,7 @@ export default function EmployeesManagementPage() {
   const [bulkStatus, setBulkStatus] = useState<"" | "active" | "suspended">("");
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
 
-  const maxEmployees = company?.max_employees || 5;
+  const maxEmployees = company?.custom_max_employees ?? company?.max_employees ?? 5;
   const currentCount = employees.filter((e) => e.status !== "suspended").length;
   const isLimitReached = currentCount >= maxEmployees;
 

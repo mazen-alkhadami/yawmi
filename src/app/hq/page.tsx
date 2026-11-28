@@ -90,10 +90,21 @@ interface PlatformSettingsState {
   global_announcement_title: string;
   global_announcement_body: string;
   global_announcement_severity: "info" | "warning" | "urgent";
+  starter_monthly: number;
+  starter_annual: number;
+  starter_max_branches: number;
+  starter_max_employees: number;
+  starter_features_ar: string;
   pro_monthly: number;
   pro_annual: number;
+  pro_max_branches: number;
+  pro_max_employees: number;
+  pro_features_ar: string;
   enterprise_monthly: number;
   enterprise_annual: number;
+  enterprise_max_branches: number;
+  enterprise_max_employees: number;
+  enterprise_features_ar: string;
 }
 
 export default function SuperAdminHQPage() {
@@ -131,6 +142,9 @@ export default function SuperAdminHQPage() {
   const [editPlan, setEditPlan] = useState<"starter" | "pro" | "business">("starter");
   const [editMaxBranches, setEditMaxBranches] = useState(1);
   const [editMaxEmployees, setEditMaxEmployees] = useState(5);
+  const [editCustomMaxBranches, setEditCustomMaxBranches] = useState<string>("");
+  const [editCustomMaxEmployees, setEditCustomMaxEmployees] = useState<string>("");
+  const [editCustomPlanNotes, setEditCustomPlanNotes] = useState<string>("");
   const [editSubscriptionEnd, setEditSubscriptionEnd] = useState("");
   const [savingCompany, setSavingCompany] = useState(false);
 
@@ -158,10 +172,21 @@ export default function SuperAdminHQPage() {
     global_announcement_title: "",
     global_announcement_body: "",
     global_announcement_severity: "info",
+    starter_monthly: DEFAULT_PRICING_CONFIG.starter.monthly,
+    starter_annual: DEFAULT_PRICING_CONFIG.starter.annual,
+    starter_max_branches: DEFAULT_PRICING_CONFIG.starter.max_branches,
+    starter_max_employees: DEFAULT_PRICING_CONFIG.starter.max_employees,
+    starter_features_ar: DEFAULT_PRICING_CONFIG.starter.features_ar.join("\n"),
     pro_monthly: DEFAULT_PRICING_CONFIG.pro.monthly,
     pro_annual: DEFAULT_PRICING_CONFIG.pro.annual,
+    pro_max_branches: DEFAULT_PRICING_CONFIG.pro.max_branches,
+    pro_max_employees: DEFAULT_PRICING_CONFIG.pro.max_employees,
+    pro_features_ar: DEFAULT_PRICING_CONFIG.pro.features_ar.join("\n"),
     enterprise_monthly: DEFAULT_PRICING_CONFIG.enterprise.monthly,
     enterprise_annual: DEFAULT_PRICING_CONFIG.enterprise.annual,
+    enterprise_max_branches: DEFAULT_PRICING_CONFIG.enterprise.max_branches,
+    enterprise_max_employees: DEFAULT_PRICING_CONFIG.enterprise.max_employees,
+    enterprise_features_ar: DEFAULT_PRICING_CONFIG.enterprise.features_ar.join("\n"),
   });
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsSuccess, setSettingsSuccess] = useState(false);
@@ -315,10 +340,21 @@ export default function SuperAdminHQPage() {
             platRes.data.global_announcement_severity === "urgent"
               ? platRes.data.global_announcement_severity
               : "info",
+          starter_monthly: pricing.starter.monthly,
+          starter_annual: pricing.starter.annual,
+          starter_max_branches: pricing.starter.max_branches,
+          starter_max_employees: pricing.starter.max_employees,
+          starter_features_ar: pricing.starter.features_ar.join("\n"),
           pro_monthly: pricing.pro.monthly,
           pro_annual: pricing.pro.annual,
+          pro_max_branches: pricing.pro.max_branches,
+          pro_max_employees: pricing.pro.max_employees,
+          pro_features_ar: pricing.pro.features_ar.join("\n"),
           enterprise_monthly: pricing.enterprise.monthly,
           enterprise_annual: pricing.enterprise.annual,
+          enterprise_max_branches: pricing.enterprise.max_branches,
+          enterprise_max_employees: pricing.enterprise.max_employees,
+          enterprise_features_ar: pricing.enterprise.features_ar.join("\n"),
         };
         setSettings(nextSettings);
       }
@@ -441,10 +477,21 @@ export default function SuperAdminHQPage() {
             data.global_announcement_severity === "urgent"
               ? data.global_announcement_severity
               : "info",
+          starter_monthly: pricing.starter.monthly,
+          starter_annual: pricing.starter.annual,
+          starter_max_branches: pricing.starter.max_branches,
+          starter_max_employees: pricing.starter.max_employees,
+          starter_features_ar: pricing.starter.features_ar.join("\n"),
           pro_monthly: pricing.pro.monthly,
           pro_annual: pricing.pro.annual,
+          pro_max_branches: pricing.pro.max_branches,
+          pro_max_employees: pricing.pro.max_employees,
+          pro_features_ar: pricing.pro.features_ar.join("\n"),
           enterprise_monthly: pricing.enterprise.monthly,
           enterprise_annual: pricing.enterprise.annual,
+          enterprise_max_branches: pricing.enterprise.max_branches,
+          enterprise_max_employees: pricing.enterprise.max_employees,
+          enterprise_features_ar: pricing.enterprise.features_ar.join("\n"),
         });
       }
     } catch (err) {
@@ -490,6 +537,17 @@ export default function SuperAdminHQPage() {
     setEditPlan(comp.plan);
     setEditMaxBranches(comp.max_branches);
     setEditMaxEmployees(comp.max_employees);
+    setEditCustomMaxBranches(
+      (comp as any).custom_max_branches !== null && (comp as any).custom_max_branches !== undefined
+        ? String((comp as any).custom_max_branches)
+        : ""
+    );
+    setEditCustomMaxEmployees(
+      (comp as any).custom_max_employees !== null && (comp as any).custom_max_employees !== undefined
+        ? String((comp as any).custom_max_employees)
+        : ""
+    );
+    setEditCustomPlanNotes((comp as any).custom_plan_notes || "");
     setEditSubscriptionEnd(
       comp.subscription_ends_at
         ? new Date(comp.subscription_ends_at).toISOString().split("T")[0]
@@ -511,6 +569,9 @@ export default function SuperAdminHQPage() {
           plan: editPlan,
           max_branches: Number(editMaxBranches),
           max_employees: Number(editMaxEmployees),
+          custom_max_branches: editCustomMaxBranches.trim() ? Number(editCustomMaxBranches) : null,
+          custom_max_employees: editCustomMaxEmployees.trim() ? Number(editCustomMaxEmployees) : null,
+          custom_plan_notes: editCustomPlanNotes.trim() || null,
           subscription_ends_at: editSubscriptionEnd ? `${editSubscriptionEnd}T23:59:59Z` : null,
         })
         .eq("id", editingCompany.id);
@@ -628,13 +689,29 @@ export default function SuperAdminHQPage() {
         global_announcement_body: settings.global_announcement_body.trim() || null,
         global_announcement_severity: settings.global_announcement_severity,
         pricing_config: {
+          starter: {
+            monthly: Number(settings.starter_monthly) || 0,
+            annual: Number(settings.starter_annual) || 0,
+            max_branches: Number(settings.starter_max_branches) || DEFAULT_PRICING_CONFIG.starter.max_branches,
+            max_employees: Number(settings.starter_max_employees) || DEFAULT_PRICING_CONFIG.starter.max_employees,
+            features_ar: settings.starter_features_ar.split("\n").map((s) => s.trim()).filter(Boolean),
+            features_en: DEFAULT_PRICING_CONFIG.starter.features_en,
+          },
           pro: {
             monthly: Number(settings.pro_monthly) || DEFAULT_PRICING_CONFIG.pro.monthly,
             annual: Number(settings.pro_annual) || DEFAULT_PRICING_CONFIG.pro.annual,
+            max_branches: Number(settings.pro_max_branches) || DEFAULT_PRICING_CONFIG.pro.max_branches,
+            max_employees: Number(settings.pro_max_employees) || DEFAULT_PRICING_CONFIG.pro.max_employees,
+            features_ar: settings.pro_features_ar.split("\n").map((s) => s.trim()).filter(Boolean),
+            features_en: DEFAULT_PRICING_CONFIG.pro.features_en,
           },
           enterprise: {
             monthly: Number(settings.enterprise_monthly) || DEFAULT_PRICING_CONFIG.enterprise.monthly,
             annual: Number(settings.enterprise_annual) || DEFAULT_PRICING_CONFIG.enterprise.annual,
+            max_branches: Number(settings.enterprise_max_branches) || DEFAULT_PRICING_CONFIG.enterprise.max_branches,
+            max_employees: Number(settings.enterprise_max_employees) || DEFAULT_PRICING_CONFIG.enterprise.max_employees,
+            features_ar: settings.enterprise_features_ar.split("\n").map((s) => s.trim()).filter(Boolean),
+            features_en: DEFAULT_PRICING_CONFIG.enterprise.features_en,
           },
         },
         updated_at: new Date().toISOString(),
@@ -1476,60 +1553,82 @@ export default function SuperAdminHQPage() {
                     </div>
                   </div>
 
-                  <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-700">
-                    <h3 className="font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                  <div className="space-y-4 pt-3 border-t border-slate-100 dark:border-slate-700">
+                    <h3 className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                       <DollarSign className="w-4 h-4 text-emerald-600" />
-                      <span>تسعير الباقات الديناميكي (المصدر الموحد للموقع ونافذة الترقية)</span>
+                      <span>إدارة الباقات والأسعار العالمية (Starter / Pro / Enterprise)</span>
                     </h3>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div>
-                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                          Pro شهري (ريال)
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          value={settings.pro_monthly}
-                          onChange={(e) => setSettings({ ...settings, pro_monthly: Number(e.target.value) })}
-                          className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold"
-                        />
+
+                    {/* Starter Plan Defaults */}
+                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+                      <span className="font-extrabold text-slate-700 dark:text-slate-200 block">Starter (الأساسية)</span>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">شهري</label>
+                          <input type="number" min={0} value={settings.starter_monthly} onChange={(e) => setSettings({ ...settings, starter_monthly: Number(e.target.value) })} className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">سنوي</label>
+                          <input type="number" min={0} value={settings.starter_annual} onChange={(e) => setSettings({ ...settings, starter_annual: Number(e.target.value) })} className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">حد الفروع</label>
+                          <input type="number" min={1} value={settings.starter_max_branches} onChange={(e) => setSettings({ ...settings, starter_max_branches: Number(e.target.value) })} className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">حد الموظفين</label>
+                          <input type="number" min={1} value={settings.starter_max_employees} onChange={(e) => setSettings({ ...settings, starter_max_employees: Number(e.target.value) })} className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold" />
+                        </div>
                       </div>
-                      <div>
-                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                          Pro سنوي (ريال)
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          value={settings.pro_annual}
-                          onChange={(e) => setSettings({ ...settings, pro_annual: Number(e.target.value) })}
-                          className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold"
-                        />
+                      <textarea rows={2} value={settings.starter_features_ar} onChange={(e) => setSettings({ ...settings, starter_features_ar: e.target.value })} placeholder="مزايا الباقة (سطر لكل ميزة)" className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px]" />
+                    </div>
+
+                    {/* Pro Plan Defaults */}
+                    <div className="p-3.5 rounded-xl bg-indigo-50/40 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/50 space-y-2.5">
+                      <span className="font-extrabold text-indigo-700 dark:text-indigo-300 block">Pro (الاحترافية)</span>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">شهري</label>
+                          <input type="number" min={1} value={settings.pro_monthly} onChange={(e) => setSettings({ ...settings, pro_monthly: Number(e.target.value) })} className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">سنوي</label>
+                          <input type="number" min={1} value={settings.pro_annual} onChange={(e) => setSettings({ ...settings, pro_annual: Number(e.target.value) })} className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">حد الفروع</label>
+                          <input type="number" min={1} value={settings.pro_max_branches} onChange={(e) => setSettings({ ...settings, pro_max_branches: Number(e.target.value) })} className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">حد الموظفين</label>
+                          <input type="number" min={1} value={settings.pro_max_employees} onChange={(e) => setSettings({ ...settings, pro_max_employees: Number(e.target.value) })} className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold" />
+                        </div>
                       </div>
-                      <div>
-                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                          Enterprise شهري (ريال)
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          value={settings.enterprise_monthly}
-                          onChange={(e) => setSettings({ ...settings, enterprise_monthly: Number(e.target.value) })}
-                          className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold"
-                        />
+                      <textarea rows={2} value={settings.pro_features_ar} onChange={(e) => setSettings({ ...settings, pro_features_ar: e.target.value })} placeholder="مزايا الباقة (سطر لكل ميزة)" className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px]" />
+                    </div>
+
+                    {/* Enterprise Plan Defaults */}
+                    <div className="p-3.5 rounded-xl bg-purple-50/40 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-900/50 space-y-2.5">
+                      <span className="font-extrabold text-purple-700 dark:text-purple-300 block">Enterprise (المؤسسات)</span>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">شهري</label>
+                          <input type="number" min={1} value={settings.enterprise_monthly} onChange={(e) => setSettings({ ...settings, enterprise_monthly: Number(e.target.value) })} className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">سنوي</label>
+                          <input type="number" min={1} value={settings.enterprise_annual} onChange={(e) => setSettings({ ...settings, enterprise_annual: Number(e.target.value) })} className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">حد الفروع</label>
+                          <input type="number" min={1} value={settings.enterprise_max_branches} onChange={(e) => setSettings({ ...settings, enterprise_max_branches: Number(e.target.value) })} className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">حد الموظفين</label>
+                          <input type="number" min={1} value={settings.enterprise_max_employees} onChange={(e) => setSettings({ ...settings, enterprise_max_employees: Number(e.target.value) })} className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold" />
+                        </div>
                       </div>
-                      <div>
-                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                          Enterprise سنوي (ريال)
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          value={settings.enterprise_annual}
-                          onChange={(e) => setSettings({ ...settings, enterprise_annual: Number(e.target.value) })}
-                          className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold"
-                        />
-                      </div>
+                      <textarea rows={2} value={settings.enterprise_features_ar} onChange={(e) => setSettings({ ...settings, enterprise_features_ar: e.target.value })} placeholder="مزايا الباقة (سطر لكل ميزة)" className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px]" />
                     </div>
                   </div>
 
@@ -1707,19 +1806,32 @@ export default function SuperAdminHQPage() {
                 </label>
                 <select
                   value={editPlan}
-                  onChange={(e) => setEditPlan(e.target.value as any)}
+                  onChange={(e) => {
+                    const nextPlan = e.target.value as "starter" | "pro" | "business";
+                    setEditPlan(nextPlan);
+                    if (nextPlan === "starter") {
+                      setEditMaxBranches(settings.starter_max_branches);
+                      setEditMaxEmployees(settings.starter_max_employees);
+                    } else if (nextPlan === "pro") {
+                      setEditMaxBranches(settings.pro_max_branches);
+                      setEditMaxEmployees(settings.pro_max_employees);
+                    } else {
+                      setEditMaxBranches(settings.enterprise_max_branches);
+                      setEditMaxEmployees(settings.enterprise_max_employees);
+                    }
+                  }}
                   className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option value="starter">Starter (1 فرع / 5 موظفين)</option>
-                  <option value="pro">Pro (5 فروع / 50 موظف)</option>
-                  <option value="business">Business (غير محدود 999)</option>
+                  <option value="starter">Starter ({settings.starter_max_branches} فرع / {settings.starter_max_employees} موظف)</option>
+                  <option value="pro">Pro ({settings.pro_max_branches} فروع / {settings.pro_max_employees} موظف)</option>
+                  <option value="business">Enterprise ({settings.enterprise_max_branches} فرع / {settings.enterprise_max_employees} موظف)</option>
                 </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    الحد الأقصى للفروع
+                    حد الفروع الأساسي
                   </label>
                   <input
                     type="number"
@@ -1732,7 +1844,7 @@ export default function SuperAdminHQPage() {
 
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    الحد الأقصى للموظفين
+                    حد الموظفين الأساسي
                   </label>
                   <input
                     type="number"
@@ -1742,6 +1854,48 @@ export default function SuperAdminHQPage() {
                     className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold"
                   />
                 </div>
+              </div>
+
+              {/* Per-Company Custom Overrides */}
+              <div className="p-3 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 space-y-2.5">
+                <span className="block font-bold text-amber-800 dark:text-amber-300 text-[11px]">
+                  تخصيص استثنائي لهذه الشركة فقط (اختياري — يتجاوز حدود الباقة)
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      تجاوز حد الفروع
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={editCustomMaxBranches}
+                      onChange={(e) => setEditCustomMaxBranches(e.target.value)}
+                      placeholder="بدون تجاوز"
+                      className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      تجاوز حد الموظفين
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={editCustomMaxEmployees}
+                      onChange={(e) => setEditCustomMaxEmployees(e.target.value)}
+                      placeholder="بدون تجاوز"
+                      className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold"
+                    />
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  value={editCustomPlanNotes}
+                  onChange={(e) => setEditCustomPlanNotes(e.target.value)}
+                  placeholder="ملاحظة الباقة المخصصة (مثال: Pro + 5 موظفين إضافيين)"
+                  className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px]"
+                />
               </div>
 
               <div>

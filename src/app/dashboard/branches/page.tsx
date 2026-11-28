@@ -70,7 +70,7 @@ export default function BranchesPage() {
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const maxBranches = company?.max_branches || 1;
+  const maxBranches = company?.custom_max_branches ?? company?.max_branches ?? 1;
   const isLimitReached = !editingBranch && branches.length >= maxBranches;
 
   const fetchBranches = async () => {
