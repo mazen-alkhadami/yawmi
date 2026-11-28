@@ -5,6 +5,7 @@ import { CompanyDashboardContext } from "../layout";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { createClient } from "@/lib/supabase/client";
 import { getCachedData, setCachedData } from "@/lib/instantCache";
+import { getRiyadhDateString } from "@/lib/attendance/date";
 import {
   Activity,
   MapPin,
@@ -62,7 +63,7 @@ export default function LiveAttendancePage() {
     }
 
     try {
-      const todayStr = new Date().toISOString().split("T")[0];
+      const todayStr = getRiyadhDateString();
       const [brRes, empRes, logRes] = await Promise.all([
         supabase
           .from("branches")

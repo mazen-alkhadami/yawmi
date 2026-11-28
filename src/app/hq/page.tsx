@@ -10,6 +10,7 @@ import { DEFAULT_PRICING_CONFIG, normalizePricingConfig } from "@/lib/usePlatfor
 import { PushNotificationToggle } from "@/components/PushNotificationToggle";
 import { AuthenticatedOnboardingPrompts } from "@/components/AuthenticatedOnboardingPrompts";
 import { triggerPushEvent } from "@/lib/push/triggerClient";
+import { getRiyadhDateString } from "@/lib/attendance/date";
 import { YawmiLogo } from "@/components/yawmi-logo";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -263,7 +264,7 @@ export default function SuperAdminHQPage() {
         return;
       }
 
-      const todayStr = new Date().toISOString().split("T")[0];
+      const todayStr = getRiyadhDateString();
       const todayStartIso = `${todayStr}T00:00:00.000Z`;
       const [
         compCountRes,
@@ -1174,7 +1175,7 @@ export default function SuperAdminHQPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        const todayDate = new Date().toISOString().split("T")[0];
+                        const todayDate = getRiyadhDateString();
                         const summaryText = [
                           `📊 *ملخص نشاط منصة يَومي (Yawmi)*`,
                           `📅 ${todayDate}`,

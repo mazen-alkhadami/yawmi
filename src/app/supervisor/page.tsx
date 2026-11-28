@@ -16,6 +16,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { PushNotificationToggle } from "@/components/PushNotificationToggle";
 import { AuthenticatedOnboardingPrompts } from "@/components/AuthenticatedOnboardingPrompts";
 import { triggerPushEvent } from "@/lib/push/triggerClient";
+import { getRiyadhDateString } from "@/lib/attendance/date";
 import {
   UserCheck,
   Building2,
@@ -310,7 +311,7 @@ export default function BranchSupervisorPage() {
 
       if (branchList.length > 0) {
         const branchIds = branchList.map((b) => b.id);
-        const todayStr = new Date().toISOString().split("T")[0];
+        const todayStr = getRiyadhDateString();
         const canApprove = parsedPermissions.can_approve_employees || profileData.role === "company_manager";
 
         const [attRes, reqRes, pendingRes, shiftsRes, annRes] = await Promise.all([
@@ -499,7 +500,7 @@ export default function BranchSupervisorPage() {
             .eq("id", selectedRequest.employee_id);
         } else if (selectedRequest.type === "manual_edit") {
           const payload = selectedRequest.payload || {};
-          const editDate = payload.date || new Date().toISOString().split("T")[0];
+          const editDate = payload.date || getRiyadhDateString();
           const checkIn = payload.check_in_at ? `${editDate}T${payload.check_in_at}:00` : null;
           const checkOut = payload.check_out_at ? `${editDate}T${payload.check_out_at}:00` : null;
 
@@ -1028,7 +1029,7 @@ export default function BranchSupervisorPage() {
                   <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-indigo-600" />
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      حضور اليوم: {new Date().toISOString().split("T")[0]}
+                      حضور اليوم: {getRiyadhDateString()}
                     </span>
                   </div>
                   <button
@@ -1687,7 +1688,7 @@ export default function BranchSupervisorPage() {
       />
 
       {(() => {
-        const todayStr = new Date().toISOString().split("T")[0];
+        const todayStr = getRiyadhDateString();
         const weekAgo = new Date();
         weekAgo.setDate(weekAgo.getDate() - 6);
         const weekStartStr = weekAgo.toISOString().split("T")[0];

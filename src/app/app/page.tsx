@@ -17,6 +17,7 @@ import { AuthenticatedOnboardingPrompts } from "@/components/AuthenticatedOnboar
 import { triggerPushEvent } from "@/lib/push/triggerClient";
 import { verifyQrToken } from "@/lib/attendance/qr";
 import { calculateHaversineDistanceMeters } from "@/lib/attendance/geo";
+import { getRiyadhDateString } from "@/lib/attendance/date";
 import { getOrCreateDeviceId, verifyDeviceBinding } from "@/lib/attendance/device";
 import {
   QuickUnlockSettings,
@@ -178,9 +179,9 @@ export default function EmployeeApp() {
   const [newReqModalOpen, setNewReqModalOpen] = useState(false);
   const [reqType, setReqType] = useState<"manual_edit" | "leave" | "permission" | "shift_change" | "device_reset">("leave");
   const [reqReason, setReqReason] = useState("");
-  const [reqDate, setReqDate] = useState(new Date().toISOString().split("T")[0]);
-  const [reqStartDate, setReqStartDate] = useState(new Date().toISOString().split("T")[0]);
-  const [reqEndDate, setReqEndDate] = useState(new Date().toISOString().split("T")[0]);
+  const [reqDate, setReqDate] = useState(getRiyadhDateString());
+  const [reqStartDate, setReqStartDate] = useState(getRiyadhDateString());
+  const [reqEndDate, setReqEndDate] = useState(getRiyadhDateString());
   const [reqCheckInTime, setReqCheckInTime] = useState("08:00");
   const [reqCheckOutTime, setReqCheckOutTime] = useState("16:00");
   const [reqPermTimeFrom, setReqPermTimeFrom] = useState("10:00");
@@ -502,7 +503,7 @@ export default function EmployeeApp() {
       }
       setProfile(prof);
 
-      const today = new Date().toISOString().split("T")[0];
+      const today = getRiyadhDateString();
 
       // Run all independent queries in parallel
       const [
@@ -1349,7 +1350,7 @@ export default function EmployeeApp() {
 
     try {
       const now = new Date();
-      const today = now.toISOString().split("T")[0];
+      const today = getRiyadhDateString(now);
 
       if (!profile.device_id) {
         const newDevId = getOrCreateDeviceId();
@@ -1461,7 +1462,19 @@ export default function EmployeeApp() {
       await fetchEmployeeData();
     } catch (err: any) {
       console.error("Attendance submission error:", err);
-      setFlowError(err.message || "فشل تسجيل العملية في قاعدة البيانات.");
+      const errMsg = String(err?.message || "");
+      const errDetails = String(err?.details || "");
+      const isDuplicateCheckin =
+        err?.code === "23505" ||
+        errMsg.includes("idx_attendance_logs_employee_shift_date_unique") ||
+        errDetails.includes("idx_attendance_logs_employee_shift_date_unique");
+
+      if (isDuplicateCheckin) {
+        setFlowError("تم تسجيل حضورك لهذه الوردية اليوم مسبقاً.");
+        await fetchEmployeeData();
+      } else {
+        setFlowError(err.message || "فشل تسجيل العملية في قاعدة البيانات.");
+      }
       setStep("error");
     }
   };
