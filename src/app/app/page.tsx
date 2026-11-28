@@ -12,6 +12,8 @@ import { ProductTour, TourStep } from "@/components/ProductTour";
 import { DigitalIdModal } from "@/components/DigitalIdModal";
 import { NotificationBell } from "@/components/NotificationBell";
 import { AppSplashScreen } from "@/components/AppSplashScreen";
+import { PushNotificationToggle } from "@/components/PushNotificationToggle";
+import { triggerPushEvent } from "@/lib/push/triggerClient";
 import { verifyQrToken } from "@/lib/attendance/qr";
 import { calculateHaversineDistanceMeters } from "@/lib/attendance/geo";
 import { getOrCreateDeviceId, verifyDeviceBinding } from "@/lib/attendance/device";
@@ -1095,6 +1097,12 @@ export default function EmployeeApp() {
       if (error) throw error;
 
       setReqAlert({ type: "success", text: "تم إرسال طلبك بنجاح وهو الآن بانتظار مراجعة الإدارة." });
+      triggerPushEvent({
+        event: "request_submitted",
+        title: "طلب جديد من موظف",
+        body: `قدّم ${profile.full_name || "موظف"} طلباً جديداً (${getRequestTypeLabel(reqType)}) للمراجعة.`,
+        url: "/dashboard/requests",
+      });
       setNewReqModalOpen(false);
       setReqReason("");
       setReqAttachmentFile(null);
@@ -2357,6 +2365,9 @@ export default function EmployeeApp() {
                     <span>{language === "ar" ? "عرض وطباعة بطاقة الموظف الذكية" : "View Smart Digital ID"}</span>
                   </button>
                 </div>
+
+                {/* Push Notifications Opt-In */}
+                <PushNotificationToggle language={language} accentColor={selectedThemeColor} />
 
                 {/* Change Password Card */}
                 <form

@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getCachedData, setCachedData } from "@/lib/instantCache";
 import { logAuditAction } from "@/lib/auditLog";
 import { AttachmentPreviewModal } from "@/components/AttachmentPreviewModal";
+import { triggerPushEvent } from "@/lib/push/triggerClient";
 import {
   FileCheck2,
   Clock,
@@ -344,6 +345,15 @@ export default function RequestsCenterPage() {
       setFeedback({
         type: "success",
         text: isApproved ? "تمت الموافقة على الطلب وتنفيذ الإجراءات المرتبطة بنجاح." : "تم رفض الطلب.",
+      });
+      triggerPushEvent({
+        event: "request_reviewed",
+        title: isApproved ? "تمت الموافقة على طلبك ✓" : "تم رفض طلبك",
+        body: isApproved
+          ? "قامت الإدارة بالموافقة على طلبك. يمكنك مراجعة التفاصيل في التطبيق."
+          : `تم رفض طلبك${reviewNote.trim() ? `: ${reviewNote.trim()}` : "."}`,
+        url: "/app",
+        userIds: [selectedRequest.employee_id],
       });
 
       setReviewModalOpen(false);

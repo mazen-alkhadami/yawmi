@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/client";
 import { getCachedData, setCachedData } from "@/lib/instantCache";
 import { applyDynamicThemeColor, THEME_COLOR_PRESETS } from "@/lib/themeColor";
 import { normalizePricingConfig } from "@/lib/usePlatformContact";
+import { PushNotificationToggle } from "@/components/PushNotificationToggle";
+import { triggerPushEvent } from "@/lib/push/triggerClient";
 import {
   Settings,
   Building2,
@@ -303,6 +305,12 @@ export default function CompanySettingsPage() {
         type: "success",
         text: "تم إرسال طلب الترقية بنجاح! سيقوم فريق الإدارة بمراجعة الحوالة وتفعيل الباقة خلال 24 ساعة.",
       });
+      triggerPushEvent({
+        event: "upgrade_requested",
+        title: "طلب ترقية باقة جديد",
+        body: `قدّمت شركة "${company.name}" طلب ترقية إلى باقة ${requestedPlan.toUpperCase()}.`,
+        url: "/hq",
+      });
       setReceiptUrl("");
       await fetchUpgradeHistory();
     } catch (err: any) {
@@ -589,6 +597,8 @@ export default function CompanySettingsPage() {
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
               يمكن لموظفيك إدخال هذا الرمز عند التسجيل عبر صفحة الانضمام (Join) لتقديم طلب الانضمام إلى منشأتك.
             </p>
+
+            <PushNotificationToggle language={dir === "rtl" ? "ar" : "en"} accentColor={primaryColor} />
           </div>
         </div>
       )}

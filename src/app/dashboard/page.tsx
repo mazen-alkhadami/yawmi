@@ -7,6 +7,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { createClient } from "@/lib/supabase/client";
 import { getCachedData, setCachedData } from "@/lib/instantCache";
 import { logAuditAction } from "@/lib/auditLog";
+import { triggerPushEvent } from "@/lib/push/triggerClient";
 import {
   MapPin,
   Users,
@@ -169,6 +170,15 @@ export default function DashboardOverviewPage() {
         actionType: "announcement_sent",
         targetSummary: annTitle.trim(),
         metadata: { branch_id: annBranchId || null, priority: annPriority },
+      });
+
+      triggerPushEvent({
+        event: "announcement_created",
+        title: `📢 ${annTitle.trim()}`,
+        body: annBody.trim(),
+        url: "/app",
+        companyId: company.id,
+        roles: ["employee", "branch_supervisor"],
       });
 
       const updated = [data as AnnouncementRecord, ...announcements];

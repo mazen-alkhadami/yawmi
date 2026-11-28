@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getCachedData, setCachedData } from "@/lib/instantCache";
 import { DigitalIdModal } from "@/components/DigitalIdModal";
 import { calculateWorkHoursAndOvertime, formatMinutesAsHoursMins } from "@/lib/attendance/workHours";
+import { triggerPushEvent } from "@/lib/push/triggerClient";
 import {
   User,
   ArrowRight,
@@ -308,6 +309,14 @@ export default function EmployeeHRPage() {
       });
 
       if (histErr) throw histErr;
+
+      triggerPushEvent({
+        event: "employee_transferred",
+        title: "تحديث فرع العمل",
+        body: `تم نقلك إلى فرع "${newBranchName}".`,
+        url: "/app",
+        userIds: [employee.id],
+      });
 
       setTransferModalOpen(false);
       setTransferNote("");

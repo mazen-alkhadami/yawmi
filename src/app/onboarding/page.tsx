@@ -10,6 +10,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { AppSplashScreen } from "@/components/AppSplashScreen";
 import { applyDynamicThemeColor, THEME_COLOR_PRESETS } from "@/lib/themeColor";
 import { clearUserCache } from "@/lib/instantCache";
+import { triggerPushEvent } from "@/lib/push/triggerClient";
 import {
   Sparkles,
   Building2,
@@ -307,6 +308,12 @@ export default function CompanyOnboardingPage() {
       try {
         await saveCompanyIdentity(true);
         await saveDefaultShift();
+        triggerPushEvent({
+          event: "onboarding_completed",
+          title: "شركة جديدة أكملت الإعداد",
+          body: `أكملت شركة "${companyName}" معالج الإعداد الأولي بنجاح.`,
+          url: "/hq",
+        });
         clearUserCache();
         router.push("/dashboard");
       } catch (err: any) {

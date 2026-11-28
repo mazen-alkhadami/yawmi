@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/client";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { getCachedData, setCachedData, clearUserCache } from "@/lib/instantCache";
 import { DEFAULT_PRICING_CONFIG, normalizePricingConfig } from "@/lib/usePlatformContact";
+import { PushNotificationToggle } from "@/components/PushNotificationToggle";
+import { triggerPushEvent } from "@/lib/push/triggerClient";
 import { YawmiLogo } from "@/components/yawmi-logo";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -190,6 +192,13 @@ export default function SuperAdminHQPage() {
   });
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsSuccess, setSettingsSuccess] = useState(false);
+  const [notifyMaintenancePush, setNotifyMaintenancePush] = useState(false);
+  const [pushTitle, setPushTitle] = useState("");
+  const [pushBody, setPushBody] = useState("");
+  const [pushAudience, setPushAudience] = useState<"company_admins" | "company_all" | "all_managers" | "all_users">("all_managers");
+  const [pushTargetCompanyId, setPushTargetCompanyId] = useState("");
+  const [sendingBroadcastPush, setSendingBroadcastPush] = useState(false);
+  const [broadcastPushMsg, setBroadcastPushMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     checkAdminAndLoadData();
@@ -726,6 +735,19 @@ export default function SuperAdminHQPage() {
       } else {
         const { error } = await supabase.from("platform_settings").insert(payload);
         if (error) throw error;
+      }
+
+      if (notifyMaintenancePush) {
+        triggerPushEvent({
+          event: "maintenance_toggled",
+          title: settings.maintenance_mode ? "إشعار صيانة المنصة 🔧" : "عودة المنصة للعمل ✅",
+          body: settings.maintenance_mode
+            ? settings.maintenance_message || "نجري تحديثاً سريعاً لتحسين الأداء، نعود خلال دقائق."
+            : "تم الانتهاء من الصيانة وعادت منصة يَومي للعمل بكامل طاقتها.",
+          url: "/app",
+          allUsers: true,
+        });
+        setNotifyMaintenancePush(false);
       }
 
       setSettingsSuccess(true);
@@ -1706,6 +1728,124 @@ export default function SuperAdminHQPage() {
                       placeholder="رسالة الصيانة للمستخدمين..."
                       className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
                     />
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={notifyMaintenancePush}
+                        onChange={(e) => setNotifyMaintenancePush(e.target.checked)}
+                        className="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                      />
+                      <span>إرسال إشعار جوال فوري لجميع المستخدمين عند حفظ تغيير الصيانة</span>
+                    </label>
+                  </div>
+
+                  {/* Super Admin Push Broadcaster */}
+                  <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-700">
+                    <h3 className="font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                      <Smartphone className="w-4 h-4" />
+                      <span>إرسال إشعار جوال فوري (Push Broadcaster)</span>
+                    </h3>
+                    {broadcastPushMsg && (
+                      <div
+                        className={`p-2.5 rounded-xl text-[11px] font-bold ${
+                          broadcastPushMsg.ok
+                            ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
+                            : "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300"
+                        }`}
+                      >
+                        {broadcastPushMsg.text}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <select
+                        value={pushAudience}
+                        onChange={(e) => setPushAudience(e.target.value as any)}
+                        className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
+                      >
+                        <option value="all_managers">كل الشركات — المدراء والمشرفين</option>
+                        <option value="all_users">الجميع على المنصة (شركات + موظفين)</option>
+                        <option value="company_admins">شركة محددة — المدراء فقط</option>
+                        <option value="company_all">شركة محددة — جميع المستخدمين</option>
+                      </select>
+
+                      {(pushAudience === "company_admins" || pushAudience === "company_all") && (
+                        <select
+                          value={pushTargetCompanyId}
+                          onChange={(e) => setPushTargetCompanyId(e.target.value)}
+                          className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
+                        >
+                          <option value="">اختر الشركة المستهدفة...</option>
+                          {companies.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={pushTitle}
+                      onChange={(e) => setPushTitle(e.target.value)}
+                      placeholder="عنوان الإشعار..."
+                      className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
+                    />
+                    <textarea
+                      rows={2}
+                      value={pushBody}
+                      onChange={(e) => setPushBody(e.target.value)}
+                      placeholder="نص الإشعار..."
+                      className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                    />
+                    <button
+                      type="button"
+                      disabled={sendingBroadcastPush}
+                      onClick={async () => {
+                        setBroadcastPushMsg(null);
+                        if (!pushTitle.trim() || !pushBody.trim()) {
+                          setBroadcastPushMsg({ ok: false, text: "يرجى كتابة عنوان ونص الإشعار." });
+                          return;
+                        }
+                        if ((pushAudience === "company_admins" || pushAudience === "company_all") && !pushTargetCompanyId) {
+                          setBroadcastPushMsg({ ok: false, text: "يرجى اختيار الشركة المستهدفة." });
+                          return;
+                        }
+                        setSendingBroadcastPush(true);
+                        try {
+                          await triggerPushEvent({
+                            event: "hq_broadcast",
+                            title: pushTitle.trim(),
+                            body: pushBody.trim(),
+                            url: pushAudience === "all_users" || pushAudience === "company_all" ? "/app" : "/dashboard",
+                            allUsers: pushAudience === "all_users" || pushAudience === "all_managers",
+                            companyId:
+                              pushAudience === "company_admins" || pushAudience === "company_all"
+                                ? pushTargetCompanyId
+                                : undefined,
+                            roles:
+                              pushAudience === "all_managers"
+                                ? ["company_manager", "company_admin", "branch_supervisor"]
+                                : pushAudience === "company_admins"
+                                ? ["company_manager", "company_admin"]
+                                : undefined,
+                          });
+                          setPushTitle("");
+                          setPushBody("");
+                          setBroadcastPushMsg({ ok: true, text: "تم إرسال الإشعار الفوري بنجاح ✓" });
+                        } finally {
+                          setSendingBroadcastPush(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition shadow-sm disabled:opacity-50"
+                    >
+                      {sendingBroadcastPush && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>إرسال الإشعار الآن</span>
+                    </button>
+                  </div>
+
+                  {/* Super Admin Device Push Opt-In */}
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-700">
+                    <PushNotificationToggle language={language} accentColor="#7C3AED" />
                   </div>
 
                   <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-700">

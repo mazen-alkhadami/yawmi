@@ -13,6 +13,8 @@ import { AttachmentPreviewModal } from "@/components/AttachmentPreviewModal";
 import { WhatsAppSummaryModal, SummaryStatsBlock } from "@/components/WhatsAppSummaryModal";
 import { GlobalBroadcastBanner } from "@/components/GlobalBroadcastBanner";
 import { NotificationBell } from "@/components/NotificationBell";
+import { PushNotificationToggle } from "@/components/PushNotificationToggle";
+import { triggerPushEvent } from "@/lib/push/triggerClient";
 import {
   UserCheck,
   Building2,
@@ -407,6 +409,14 @@ export default function BranchSupervisorPage() {
 
       if (error) throw error;
       setAnnouncements((prev) => [data, ...prev]);
+      triggerPushEvent({
+        event: "announcement_created",
+        title: `📢 ${annTitle.trim()}`,
+        body: annBody.trim(),
+        url: "/app",
+        companyId: profile.company_id,
+        roles: ["employee"],
+      });
       setAnnTitle("");
       setAnnBody("");
       setAnnPriority("normal");
@@ -468,6 +478,16 @@ export default function BranchSupervisorPage() {
         .eq("id", selectedRequest.id);
 
       if (reqErr) throw reqErr;
+      triggerPushEvent({
+        event: "request_reviewed",
+        title: newStatus === "approved" ? "تمت الموافقة على طلبك ✓" : "تم رفض طلبك",
+        body:
+          newStatus === "approved"
+            ? "قام المشرف بالموافقة على طلبك."
+            : `تم رفض طلبك${reviewNote.trim() ? `: ${reviewNote.trim()}` : "."}`,
+        url: "/app",
+        userIds: [selectedRequest.employee_id],
+      });
 
       // 2. Auto-action if approved
       if (newStatus === "approved") {
@@ -895,6 +915,10 @@ export default function BranchSupervisorPage() {
                     <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                   </div>
                 ))}
+              </div>
+
+              <div className="pt-2">
+                <PushNotificationToggle language={language} accentColor={selectedThemeColor} />
               </div>
             </div>
 

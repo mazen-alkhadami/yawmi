@@ -7,6 +7,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { createClient } from "@/lib/supabase/client";
 import { getCachedData, setCachedData } from "@/lib/instantCache";
 import { logAuditAction } from "@/lib/auditLog";
+import { triggerPushEvent } from "@/lib/push/triggerClient";
 import {
   Users,
   Search,
@@ -178,6 +179,16 @@ export default function EmployeesManagementPage() {
         .eq("company_id", company!.id);
 
       if (error) throw error;
+      if (maxEmployees > 0 && (currentCount + 1) / maxEmployees >= 0.9) {
+        triggerPushEvent({
+          event: "plan_limit_warning",
+          title: "تنبيه: اقتربت من حد الموظفين",
+          body: `وصل عدد الموظفين إلى ${currentCount + 1} من أصل ${maxEmployees}. يمكنك ترقية الباقة من الإعدادات.`,
+          url: "/dashboard/settings?tab=subscription",
+          companyId: company!.id,
+          roles: ["company_manager", "company_admin"],
+        });
+      }
       setActionMsg({
         type: "success",
         text: "تم اعتماد الموظف بنجاح! تم فتح نافذة التعيين لتحديد الفرع والشفت والدور له مباشرة.",
@@ -437,6 +448,13 @@ export default function EmployeesManagementPage() {
             ? `تم نقل ${selectedIds.length} موظف إلى فرع (${targetBranchName}) بنجاح.`
             : `Transferred ${selectedIds.length} employees to ${targetBranchName}.`,
       });
+      triggerPushEvent({
+        event: "employee_transferred",
+        title: "تحديث فرع العمل",
+        body: `تم نقلك إلى فرع "${targetBranchName}".`,
+        url: "/app",
+        userIds: [...selectedIds],
+      });
       setSelectedIds([]);
       setBulkBranchId("");
       await fetchData();
@@ -461,6 +479,16 @@ export default function EmployeesManagementPage() {
         .in("id", selectedIds)
         .eq("company_id", company.id);
       if (error) throw error;
+      if (bulkShiftId) {
+        const sName = shifts.find((s) => s.id === bulkShiftId)?.name || "";
+        triggerPushEvent({
+          event: "employee_transferred",
+          title: "تحديث وردية الدوام",
+          body: `تم تعيينك على وردية "${sName}".`,
+          url: "/app",
+          userIds: [...selectedIds],
+        });
+      }
 
       const summaryParts: string[] = [];
       if (bulkShiftId) {

@@ -10,6 +10,7 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CountryCodeSelect } from "@/components/country-code-select";
 import { mapErrorMessage } from "@/lib/utils/error-mapping";
+import { triggerPushEvent } from "@/lib/push/triggerClient";
 import {
   Building2,
   User,
@@ -86,6 +87,13 @@ export default function RegisterCompanyPage() {
         if (rpcError) {
           throw new Error(rpcError.message || "Failed to register company records.");
         }
+
+        triggerPushEvent({
+          event: "company_registered",
+          title: "تسجيل شركة جديدة 🎉",
+          body: `سجّلت شركة "${companyName.trim()}" للتو على منصة يَومي.`,
+          url: "/hq",
+        });
 
         setSuccessMsg(t("register_success"));
         setTimeout(() => {
