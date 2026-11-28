@@ -13,6 +13,7 @@ import { DigitalIdModal } from "@/components/DigitalIdModal";
 import { NotificationBell } from "@/components/NotificationBell";
 import { AppSplashScreen } from "@/components/AppSplashScreen";
 import { PushNotificationToggle } from "@/components/PushNotificationToggle";
+import { AuthenticatedOnboardingPrompts } from "@/components/AuthenticatedOnboardingPrompts";
 import { triggerPushEvent } from "@/lib/push/triggerClient";
 import { verifyQrToken } from "@/lib/attendance/qr";
 import { calculateHaversineDistanceMeters } from "@/lib/attendance/geo";
@@ -3413,6 +3414,7 @@ export default function EmployeeApp() {
           accentColor={companyInfo?.primary_color || selectedThemeColor}
         />
       )}
+      <AuthenticatedOnboardingPrompts />
     </div>
   );
 }

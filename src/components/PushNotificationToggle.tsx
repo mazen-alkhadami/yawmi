@@ -1,22 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Bell, BellOff, Loader2, Send, Smartphone, CheckCircle2, AlertCircle } from "lucide-react";
+import { Bell, BellOff, Loader2, Smartphone, CheckCircle2, AlertCircle } from "lucide-react";
+import { isPushSubscribed, subscribeToPush, unsubscribeFromPush } from "@/lib/push/subscribeClient";
 
 interface PushNotificationToggleProps {
   language?: "ar" | "en";
   accentColor?: string;
-}
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
 }
 
 export function PushNotificationToggle({
@@ -27,7 +17,6 @@ export function PushNotificationToggle({
   const [permission, setPermission] = useState<NotificationPermission>("default");
   const [subscribed, setSubscribed] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [testing, setTesting] = useState(false);
   const [isIosBrowser, setIsIosBrowser] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -47,82 +36,25 @@ export function PushNotificationToggle({
     }
 
     setPermission(Notification.permission);
-
-    navigator.serviceWorker
-      .register("/sw.js")
-      .then((reg) => reg.pushManager.getSubscription())
-      .then((sub) => {
-        setSubscribed(!!sub && Notification.permission === "granted");
-      })
-      .catch(() => {
-        // ignore SW check errors
-      });
+    isPushSubscribed().then(setSubscribed);
   }, []);
 
   const handleToggle = async () => {
     setFeedback(null);
     if (!supported) return;
 
-    const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-    if (!subscribed && !vapidKey) {
-      setFeedback({
-        ok: false,
-        text:
-          language === "ar"
-            ? "مفاتيح VAPID غير مضبوطة على الخادم بعد."
-            : "VAPID public key is not configured yet.",
-      });
-      return;
-    }
-
     setLoading(true);
     try {
-      const reg = await navigator.serviceWorker.register("/sw.js");
-      await navigator.serviceWorker.ready;
-
       if (subscribed) {
-        const sub = await reg.pushManager.getSubscription();
-        const endpoint = sub?.endpoint;
-        if (sub) await sub.unsubscribe();
-        await fetch("/api/push/subscribe", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpoint }),
-        });
+        await unsubscribeFromPush();
         setSubscribed(false);
         setFeedback({
           ok: true,
           text: language === "ar" ? "تم إيقاف إشعارات الجوال" : "Push notifications disabled",
         });
       } else {
-        const perm = await Notification.requestPermission();
-        setPermission(perm);
-        if (perm !== "granted") {
-          setFeedback({
-            ok: false,
-            text:
-              language === "ar"
-                ? "تم رفض إذن الإشعارات من المتصفح."
-                : "Notification permission was denied.",
-          });
-          return;
-        }
-
-        const sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidKey!) as BufferSource,
-        });
-
-        const res = await fetch("/api/push/subscribe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ subscription: sub.toJSON() }),
-        });
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || "Failed to save subscription");
-        }
-
+        await subscribeToPush();
+        setPermission(Notification.permission);
         setSubscribed(true);
         setFeedback({
           ok: true,
@@ -130,35 +62,13 @@ export function PushNotificationToggle({
         });
       }
     } catch (err: any) {
+      setPermission(typeof Notification !== "undefined" ? Notification.permission : "default");
       setFeedback({
         ok: false,
         text: err?.message || (language === "ar" ? "تعذر تحديث الإشعارات" : "Failed to update notifications"),
       });
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleSendTest = async () => {
-    setTesting(true);
-    setFeedback(null);
-    try {
-      const res = await fetch("/api/push/test", { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.ok === false) {
-        throw new Error(data.error || "Failed to send test push");
-      }
-      setFeedback({
-        ok: true,
-        text: language === "ar" ? "تم إرسال الإشعار التجريبي ✓" : "Test notification sent ✓",
-      });
-    } catch (err: any) {
-      setFeedback({
-        ok: false,
-        text: err?.message || (language === "ar" ? "تعذر إرسال الإشعار التجريبي" : "Test push failed"),
-      });
-    } finally {
-      setTesting(false);
     }
   };
 
@@ -231,23 +141,6 @@ export function PushNotificationToggle({
               ? 'لتفعيل إشعارات iPhone: اضغط زر المشاركة ثم "إضافة إلى الشاشة الرئيسية".'
               : 'On iOS Safari, tap Share → "Add to Home Screen" first to enable notifications.'}
           </span>
-        </div>
-      )}
-
-      {subscribed && (
-        <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800">
-          <span className="text-[11px] text-slate-400">
-            {language === "ar" ? "جرب وصول الإشعارات لهذا الجهاز" : "Test delivery on this device"}
-          </span>
-          <button
-            type="button"
-            disabled={testing}
-            onClick={handleSendTest}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[11px] transition disabled:opacity-50"
-          >
-            {testing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}
-            <span>{language === "ar" ? "إرسال إشعار تجريبي" : "Send Test"}</span>
-          </button>
         </div>
       )}
 

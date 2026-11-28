@@ -8,6 +8,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { getCachedData, setCachedData, clearUserCache } from "@/lib/instantCache";
 import { DEFAULT_PRICING_CONFIG, normalizePricingConfig } from "@/lib/usePlatformContact";
 import { PushNotificationToggle } from "@/components/PushNotificationToggle";
+import { AuthenticatedOnboardingPrompts } from "@/components/AuthenticatedOnboardingPrompts";
 import { triggerPushEvent } from "@/lib/push/triggerClient";
 import { YawmiLogo } from "@/components/yawmi-logo";
 import { LanguageToggle } from "@/components/language-toggle";
@@ -195,7 +196,7 @@ export default function SuperAdminHQPage() {
   const [notifyMaintenancePush, setNotifyMaintenancePush] = useState(false);
   const [pushTitle, setPushTitle] = useState("");
   const [pushBody, setPushBody] = useState("");
-  const [pushAudience, setPushAudience] = useState<"company_admins" | "company_all" | "all_managers" | "all_users">("all_managers");
+  const [pushAudience, setPushAudience] = useState<"company_admins" | "company_all" | "all_managers" | "all_users">("all_users");
   const [pushTargetCompanyId, setPushTargetCompanyId] = useState("");
   const [sendingBroadcastPush, setSendingBroadcastPush] = useState(false);
   const [broadcastPushMsg, setBroadcastPushMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -1762,8 +1763,8 @@ export default function SuperAdminHQPage() {
                         onChange={(e) => setPushAudience(e.target.value as any)}
                         className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
                       >
-                        <option value="all_managers">كل الشركات — المدراء والمشرفين</option>
                         <option value="all_users">الجميع على المنصة (شركات + موظفين)</option>
+                        <option value="all_managers">كل الشركات — المدراء والمشرفين</option>
                         <option value="company_admins">شركة محددة — المدراء فقط</option>
                         <option value="company_all">شركة محددة — جميع المستخدمين</option>
                       </select>
@@ -1812,26 +1813,46 @@ export default function SuperAdminHQPage() {
                         }
                         setSendingBroadcastPush(true);
                         try {
-                          await triggerPushEvent({
-                            event: "hq_broadcast",
-                            title: pushTitle.trim(),
-                            body: pushBody.trim(),
-                            url: pushAudience === "all_users" || pushAudience === "company_all" ? "/app" : "/dashboard",
-                            allUsers: pushAudience === "all_users" || pushAudience === "all_managers",
-                            companyId:
-                              pushAudience === "company_admins" || pushAudience === "company_all"
-                                ? pushTargetCompanyId
-                                : undefined,
-                            roles:
-                              pushAudience === "all_managers"
-                                ? ["company_manager", "company_admin", "branch_supervisor"]
-                                : pushAudience === "company_admins"
-                                ? ["company_manager", "company_admin"]
-                                : undefined,
+                          const res = await fetch("/api/push/trigger", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              event: "hq_broadcast",
+                              title: pushTitle.trim(),
+                              body: pushBody.trim(),
+                              url: pushAudience === "all_users" || pushAudience === "company_all" ? "/app" : "/dashboard",
+                              allUsers: pushAudience === "all_users" || pushAudience === "all_managers",
+                              companyId:
+                                pushAudience === "company_admins" || pushAudience === "company_all"
+                                  ? pushTargetCompanyId
+                                  : undefined,
+                              roles:
+                                pushAudience === "all_managers"
+                                  ? ["company_manager", "company_admin", "branch_supervisor", "supervisor"]
+                                  : pushAudience === "company_admins"
+                                  ? ["company_manager", "company_admin"]
+                                  : undefined,
+                            }),
                           });
+                          const data = await res.json().catch(() => ({}));
+                          if (!res.ok) {
+                            setBroadcastPushMsg({ ok: false, text: data?.error || "فشل إرسال الإشعار الفوري." });
+                            return;
+                          }
+                          if (data?.configured === false) {
+                            setBroadcastPushMsg({ ok: false, text: "مفاتيح VAPID غير مهيأة على الخادم." });
+                            return;
+                          }
+                          const sentCount = typeof data?.sent === "number" ? data.sent : 0;
+                          if (sentCount === 0) {
+                            setBroadcastPushMsg({ ok: false, text: "لا توجد أجهزة مفعّلة للإشعارات ضمن هذه الفئة المستهدفة." });
+                            return;
+                          }
                           setPushTitle("");
                           setPushBody("");
-                          setBroadcastPushMsg({ ok: true, text: "تم إرسال الإشعار الفوري بنجاح ✓" });
+                          setBroadcastPushMsg({ ok: true, text: `تم إرسال الإشعار الفوري إلى ${sentCount} جهاز بنجاح ✓` });
+                        } catch {
+                          setBroadcastPushMsg({ ok: false, text: "تعذر الاتصال بخادم الإشعارات." });
                         } finally {
                           setSendingBroadcastPush(false);
                         }
@@ -2138,6 +2159,7 @@ export default function SuperAdminHQPage() {
       <footer className="text-center py-4 text-xs text-slate-400 border-t border-slate-200 dark:border-slate-800">
         يَومي | Yawmi Platform Super Admin HQ
       </footer>
+      <AuthenticatedOnboardingPrompts />
     </div>
   );
 }

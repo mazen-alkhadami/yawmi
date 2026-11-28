@@ -14,6 +14,7 @@ import { WhatsAppSummaryModal, SummaryStatsBlock } from "@/components/WhatsAppSu
 import { GlobalBroadcastBanner } from "@/components/GlobalBroadcastBanner";
 import { NotificationBell } from "@/components/NotificationBell";
 import { PushNotificationToggle } from "@/components/PushNotificationToggle";
+import { AuthenticatedOnboardingPrompts } from "@/components/AuthenticatedOnboardingPrompts";
 import { triggerPushEvent } from "@/lib/push/triggerClient";
 import {
   UserCheck,
@@ -1727,6 +1728,7 @@ export default function BranchSupervisorPage() {
           />
         );
       })()}
+      <AuthenticatedOnboardingPrompts />
     </div>
   );
 }

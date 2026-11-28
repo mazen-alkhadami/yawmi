@@ -15,6 +15,7 @@ import { ProductTour, TourStep } from "@/components/ProductTour";
 import { getCachedData, setCachedData, clearUserCache } from "@/lib/instantCache";
 import { applyDynamicThemeColor } from "@/lib/themeColor";
 import { GlobalBroadcastBanner } from "@/components/GlobalBroadcastBanner";
+import { AuthenticatedOnboardingPrompts } from "@/components/AuthenticatedOnboardingPrompts";
 import { normalizePricingConfig, PricingConfig } from "@/lib/usePlatformContact";
 import {
   LayoutDashboard,
@@ -877,6 +878,7 @@ export default function DashboardLayout({
           </div>
         </div>
       )}
+      <AuthenticatedOnboardingPrompts />
     </CompanyDashboardContext.Provider>
   );
 }
