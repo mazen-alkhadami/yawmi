@@ -153,3 +153,13 @@ export async function sendPushNotification(
 
   return { sent, skipped, removed, configured: true };
 }
+
+export async function sendPushToUsers(
+  userIds: string[],
+  payload: SendPushPayload
+): Promise<SendPushResult> {
+  if (!userIds || userIds.length === 0) {
+    return { sent: 0, skipped: 0, removed: 0, configured: true };
+  }
+  return sendPushNotification({ userIds }, payload);
+}

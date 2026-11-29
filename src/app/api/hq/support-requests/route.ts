@@ -1,10 +1,19 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sendPushNotification } from "@/lib/push/sendPush";
+
+export const dynamic = "force-dynamic";
 
 const MANAGER_ROLES = new Set(["company_manager", "company_admin"]);
 const ALLOWED_TYPES = new Set(["reactivation", "profile_change", "plan_exception", "other"]);
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const NO_CACHE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+  Pragma: "no-cache",
+  Expires: "0",
+};
 
 export async function GET() {
   try {
@@ -33,13 +42,36 @@ export async function GET() {
     }
 
     if (caller.role === "super_admin") {
-      const { data, error } = await admin
+      const { data: rawReqs, error } = await admin
         .from("hq_support_requests")
-        .select("*, company:company_id(id, name, status, plan), requester:user_id(id, full_name, email)")
+        .select("*")
         .order("created_at", { ascending: false });
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-      return NextResponse.json({ ok: true, data: data || [] });
+
+      const rows = rawReqs || [];
+      const companyIds = Array.from(new Set(rows.map((r: any) => r.company_id).filter(Boolean)));
+      const userIds = Array.from(new Set(rows.map((r: any) => r.user_id).filter(Boolean)));
+
+      const [compsRes, profsRes] = await Promise.all([
+        companyIds.length > 0
+          ? admin.from("companies").select("id, name, status, plan").in("id", companyIds)
+          : Promise.resolve({ data: [] }),
+        userIds.length > 0
+          ? admin.from("profiles").select("id, full_name, email").in("id", userIds)
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const companyMap = new Map((compsRes.data || []).map((c: any) => [c.id, c]));
+      const profileMap = new Map((profsRes.data || []).map((p: any) => [p.id, p]));
+
+      const enriched = rows.map((r: any) => ({
+        ...r,
+        company: companyMap.get(r.company_id) || null,
+        requester: profileMap.get(r.user_id) || null,
+      }));
+
+      return NextResponse.json({ ok: true, data: enriched }, { headers: NO_CACHE_HEADERS });
     }
 
     if (MANAGER_ROLES.has(caller.role) && caller.company_id) {
@@ -50,7 +82,7 @@ export async function GET() {
         .order("created_at", { ascending: false });
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-      return NextResponse.json({ ok: true, data: data || [] });
+      return NextResponse.json({ ok: true, data: data || [] }, { headers: NO_CACHE_HEADERS });
     }
 
     return NextResponse.json({ error: "غير مصرح لك بالوصول." }, { status: 403 });
@@ -143,6 +175,29 @@ export async function POST(request: Request) {
       );
     }
 
+    // Non-blocking Web Push notification to all Super Admins
+    try {
+      const [{ data: compRow }, { data: superAdmins }] = await Promise.all([
+        admin.from("companies").select("name").eq("id", caller.company_id).maybeSingle(),
+        admin.from("profiles").select("id").eq("role", "super_admin"),
+      ]);
+      const companyName = compRow?.name || "منشأة";
+      const superAdminIds = (superAdmins || []).map((s: any) => s.id).filter(Boolean);
+      if (superAdminIds.length > 0) {
+        await sendPushNotification(
+          { userIds: superAdminIds },
+          {
+            title: `طلب جديد من منشأة: ${companyName}`,
+            body: subject,
+            url: "/hq",
+            category: "hq_support_request",
+          }
+        );
+      }
+    } catch {
+      // Push failure must never fail request creation
+    }
+
     return NextResponse.json({ ok: true, data: inserted });
   } catch (err: any) {
     console.error("HQ support requests POST error:", err);
@@ -215,6 +270,31 @@ export async function PATCH(request: Request) {
         .from("companies")
         .update({ status: "active" })
         .eq("id", updatedReq.company_id);
+    }
+
+    // Non-blocking Web Push notification back to the submitting manager
+    try {
+      if (updatedReq.user_id) {
+        await sendPushNotification(
+          { userIds: [updatedReq.user_id] },
+          {
+            title: reactivateCompany
+              ? "تمت إعادة تنشيط منشأتك ✓"
+              : status === "completed"
+              ? "تم تنفيذ طلبك من إدارة المنصة ✓"
+              : "تم رفض طلبك من إدارة المنصة",
+            body: reactivateCompany
+              ? "تمت إعادة تنشيط حساب المنشأة وإغلاق الطلب بنجاح."
+              : adminNote
+              ? `${updatedReq.subject} — ${adminNote}`
+              : updatedReq.subject,
+            url: "/dashboard/settings",
+            category: "hq_support_reviewed",
+          }
+        );
+      }
+    } catch {
+      // Non-blocking
     }
 
     return NextResponse.json({ ok: true, data: updatedReq });

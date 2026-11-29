@@ -72,7 +72,7 @@ export async function POST(request: Request) {
       const res = await sendPushNotification(
         {
           companyId: profile.company_id,
-          roles: ["company_admin", "company_manager", "branch_supervisor"],
+          roles: ["company_admin", "company_manager", "branch_supervisor", "supervisor"],
         },
         { title, body: msgBody, url: url || "/dashboard/requests", category: event }
       );
@@ -83,7 +83,8 @@ export async function POST(request: Request) {
       event === "request_reviewed" ||
       event === "announcement_created" ||
       event === "employee_transferred" ||
-      event === "plan_limit_warning"
+      event === "plan_limit_warning" ||
+      event === "upgrade_reviewed"
     ) {
       if (!MANAGER_ROLES.has(profile.role) && profile.role !== "super_admin") {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });

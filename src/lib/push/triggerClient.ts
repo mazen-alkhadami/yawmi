@@ -12,7 +12,8 @@ export interface TriggerPushEventInput {
     | "upgrade_requested"
     | "hq_broadcast"
     | "maintenance_toggled"
-    | "login_security_alert";
+    | "login_security_alert"
+    | "upgrade_reviewed";
   title: string;
   body: string;
   url?: string;

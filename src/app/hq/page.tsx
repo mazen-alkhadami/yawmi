@@ -720,9 +720,19 @@ export default function SuperAdminHQPage() {
 
       if (compErr) throw compErr;
 
+      triggerPushEvent({
+        event: "upgrade_reviewed",
+        title: "تمت الموافقة على ترقية باقتك ✓",
+        body: `تمت ترقية باقة شركة (${request.company?.name || ""}) إلى (${request.requested_plan.toUpperCase()}) بنجاح.`,
+        url: "/dashboard/settings?tab=billing",
+        companyId: request.company_id,
+        roles: ["company_manager", "company_admin"],
+      });
+
       await Promise.all([loadUpgradeRequests(), loadCompanies(), loadOverviewStats()]);
+      showHqToast(true, "تم اعتماد ترقية الباقة وإشعار مدير المنشأة ✓");
     } catch (err: any) {
-      alert("Error approving upgrade: " + (err.message || err));
+      showHqToast(false, err?.message || "تعذر اعتماد ترقية الباقة.");
     } finally {
       setActionLoading(false);
     }
@@ -735,21 +745,36 @@ export default function SuperAdminHQPage() {
     setActionLoading(true);
 
     try {
+      const targetReq = upgradeRequests.find((r) => r.id === selectedUpgradeId);
+      const finalNote = rejectNote.trim() || "تم رفض الطلب لعدم ثبوت وصول الحوالة البنكية.";
       const { error } = await supabase
         .from("upgrade_requests")
         .update({
           status: "rejected",
-          admin_note: rejectNote.trim() || "تم رفض الطلب لعدم ثبوت وصول الحوالة البنكية.",
+          admin_note: finalNote,
         })
         .eq("id", selectedUpgradeId);
 
       if (error) throw error;
+
+      if (targetReq?.company_id) {
+        triggerPushEvent({
+          event: "upgrade_reviewed",
+          title: "تم رفض طلب ترقية الباقة",
+          body: finalNote,
+          url: "/dashboard/settings?tab=billing",
+          companyId: targetReq.company_id,
+          roles: ["company_manager", "company_admin"],
+        });
+      }
+
       setRejectModalOpen(false);
       setSelectedUpgradeId(null);
       setRejectNote("");
       await loadUpgradeRequests();
+      showHqToast(true, "تم رفض طلب الترقية وإشعار مدير المنشأة.");
     } catch (err: any) {
-      alert("Error rejecting upgrade: " + (err.message || err));
+      showHqToast(false, err?.message || "تعذر رفض طلب الترقية.");
     } finally {
       setActionLoading(false);
     }
