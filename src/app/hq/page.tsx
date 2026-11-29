@@ -126,6 +126,18 @@ export default function SuperAdminHQPage() {
   const [loadingSupport, setLoadingSupport] = useState(false);
   const [linkedSupportRequest, setLinkedSupportRequest] = useState<any | null>(null);
   const [resolvingSupportId, setResolvingSupportId] = useState<string | null>(null);
+  const [chatConvs, setChatConvs] = useState<any[]>([]);
+  const [activeChatConvId, setActiveChatConvId] = useState<string | null>(null);
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [chatReplyDraft, setChatReplyDraft] = useState("");
+  const [sendingChatReply, setSendingChatReply] = useState(false);
+  const [chatSettings, setChatSettings] = useState({
+    work_hours_per_day: 7,
+    response_time_label: "متوسط الرد خلال 7 ساعات باليوم",
+    auto_reply_text: "مرحباً بك في دعم يومي، تم استلام رسالتك وسيتم الرد عليك في أقرب وقت.",
+    is_active: true,
+  });
+  const [savingChatSettings, setSavingChatSettings] = useState(false);
 
   // Overview Stats
   const [totalCompanies, setTotalCompanies] = useState(0);
@@ -335,7 +347,7 @@ export default function SuperAdminHQPage() {
       const nextComps = (compsRes.data as any) || [];
       const nextNewComps = nextComps.filter((c: any) => (c.created_at || "").startsWith(todayStr)).length;
       const nextReqs = (reqsRes.data as any) || [];
-      await loadSupportRequests();
+      await Promise.all([loadSupportRequests(), loadSupportChats()]);
 
       setTotalCompanies(nextTotal);
       setActiveCompanies(nextActive);
@@ -563,6 +575,95 @@ export default function SuperAdminHQPage() {
       setSupportError(err?.message || "تعذر تحميل طلبات المنشآت والدعم.");
     } finally {
       setLoadingSupport(false);
+    }
+  };
+
+  const loadSupportChats = async () => {
+    try {
+      const res = await fetch("/api/support-chat", { cache: "no-store" });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(json?.conversations)) {
+        setChatConvs(json.conversations);
+        if (json.settings) {
+          setChatSettings({
+            work_hours_per_day: Number(json.settings.work_hours_per_day) || 7,
+            response_time_label:
+              json.settings.response_time_label || "متوسط الرد خلال 7 ساعات باليوم",
+            auto_reply_text: json.settings.auto_reply_text || "",
+            is_active: json.settings.is_active !== false,
+          });
+        }
+      }
+    } catch {
+      // non-blocking
+    }
+  };
+
+  const loadChatMessages = async (convId: string) => {
+    const res = await fetch(`/api/support-chat?conversationId=${encodeURIComponent(convId)}`, {
+      cache: "no-store",
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && Array.isArray(json?.messages)) {
+      setChatMessages(json.messages);
+      setChatConvs((prev) =>
+        prev.map((c) => (c.id === convId ? { ...c, unread_count: 0 } : c))
+      );
+    }
+  };
+
+  const handleSendAdminChatReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeChatConvId || !chatReplyDraft.trim()) return;
+    setSendingChatReply(true);
+    try {
+      const res = await fetch("/api/support-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversationId: activeChatConvId,
+          content: chatReplyDraft.trim(),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error || "تعذر إرسال الرد.");
+      setChatReplyDraft("");
+      await Promise.all([loadChatMessages(activeChatConvId), loadSupportChats()]);
+    } catch (err: any) {
+      showHqToast(false, err?.message || "تعذر إرسال الرد.");
+    } finally {
+      setSendingChatReply(false);
+    }
+  };
+
+  const handleToggleChatStatus = async (convId: string, nextStatus: "open" | "closed") => {
+    const res = await fetch("/api/support-chat", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversationId: convId, status: nextStatus }),
+    });
+    if (res.ok) {
+      await loadSupportChats();
+      showHqToast(true, nextStatus === "closed" ? "تم إغلاق المحادثة." : "تم إعادة فتح المحادثة.");
+    }
+  };
+
+  const handleSaveChatSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingChatSettings(true);
+    try {
+      const res = await fetch("/api/support-chat/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(chatSettings),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error || "تعذر حفظ إعدادات الشات.");
+      showHqToast(true, "تم حفظ إعدادات شات الدعم وساعات الرد بنجاح ✓");
+    } catch (err: any) {
+      showHqToast(false, err?.message || "فشل حفظ إعدادات الشات.");
+    } finally {
+      setSavingChatSettings(false);
     }
   };
 
@@ -1848,6 +1949,222 @@ export default function SuperAdminHQPage() {
                     </div>
                   );
                 })()}
+              </div>
+            )}
+
+            {/* Live Support Chat + Settings Section inside Support Tab */}
+            {activeTab === "support" && (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                {/* Conversations & Live Reply */}
+                <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm flex flex-col min-h-[420px]">
+                  <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        محادثات الدعم المباشر مع مدراء الشركات
+                      </h3>
+                      <p className="text-[11px] text-slate-400">
+                        استفسارات وطلبات المحادثة المباشرة ({chatConvs.length})
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        loadSupportChats();
+                        if (activeChatConvId) loadChatMessages(activeChatConvId);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-bold flex items-center gap-1"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>تحديث</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-5 flex-1 min-h-[340px]">
+                    <div className="md:col-span-2 border-b md:border-b-0 md:border-e border-slate-100 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-700/60 overflow-y-auto max-h-[380px]">
+                      {chatConvs.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-slate-400">
+                          لا توجد محادثات دعم بعد.
+                        </div>
+                      ) : (
+                        chatConvs.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setActiveChatConvId(c.id);
+                              loadChatMessages(c.id);
+                            }}
+                            className={`w-full text-start p-3 text-xs transition space-y-1 ${
+                              activeChatConvId === c.id
+                                ? "bg-indigo-50/70 dark:bg-indigo-950/40"
+                                : "hover:bg-slate-50 dark:hover:bg-slate-700/40"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-bold text-slate-900 dark:text-white truncate">
+                                {c.company?.name || "شركة"}
+                              </span>
+                              {(c.unread_count || 0) > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold">
+                                  {c.unread_count}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center justify-between text-[10px] text-slate-400">
+                              <span>{c.type === "request" ? "طلب ليومي" : "استفسار"}</span>
+                              <span>{c.status === "open" ? "مفتوحة" : "مغلقة"}</span>
+                            </div>
+                            {c.last_message?.content && (
+                              <p className="text-[11px] text-slate-500 truncate">
+                                {c.last_message.content}
+                              </p>
+                            )}
+                          </button>
+                        ))
+                      )}
+                    </div>
+
+                    <div className="md:col-span-3 flex flex-col justify-between bg-slate-50/40 dark:bg-slate-900/40">
+                      {!activeChatConvId ? (
+                        <div className="flex-1 flex items-center justify-center p-6 text-xs text-slate-400">
+                          اختر محادثة من القائمة لعرض الرسائل والرد عليها.
+                        </div>
+                      ) : (
+                        <>
+                          <div className="p-3 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between text-xs bg-white dark:bg-slate-800">
+                            <span className="font-bold">
+                              {chatConvs.find((c) => c.id === activeChatConvId)?.manager?.full_name || "مدير المنشأة"}
+                            </span>
+                            {(() => {
+                              const activeConv = chatConvs.find((c) => c.id === activeChatConvId);
+                              if (!activeConv) return null;
+                              const nextSt = activeConv.status === "open" ? "closed" : "open";
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleChatStatus(activeConv.id, nextSt)}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-[11px] font-bold"
+                                >
+                                  {activeConv.status === "open" ? "إغلاق المحادثة" : "إعادة فتح"}
+                                </button>
+                              );
+                            })()}
+                          </div>
+
+                          <div className="flex-1 overflow-y-auto p-3.5 space-y-2 text-xs max-h-[270px]">
+                            {chatMessages.map((m) => (
+                              <div
+                                key={m.id}
+                                className={`flex ${m.sender_role === "admin" ? "justify-start" : "justify-end"}`}
+                              >
+                                <div
+                                  className={`max-w-[82%] px-3 py-2 rounded-2xl ${
+                                    m.sender_role === "admin"
+                                      ? "bg-indigo-600 text-white"
+                                      : "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                                  }`}
+                                >
+                                  <p>{m.content}</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          <form
+                            onSubmit={handleSendAdminChatReply}
+                            className="p-3 border-t border-slate-100 dark:border-slate-700 flex items-center gap-2 bg-white dark:bg-slate-800"
+                          >
+                            <input
+                              type="text"
+                              value={chatReplyDraft}
+                              onChange={(e) => setChatReplyDraft(e.target.value)}
+                              placeholder="اكتب رد الإدارة للمدير..."
+                              className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs"
+                            />
+                            <button
+                              type="submit"
+                              disabled={sendingChatReply || !chatReplyDraft.trim()}
+                              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50"
+                            >
+                              إرسال
+                            </button>
+                          </form>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Support Chat Settings Card */}
+                <form
+                  onSubmit={handleSaveChatSettings}
+                  className="rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-5 shadow-sm space-y-3.5 text-xs"
+                >
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    إعدادات شات الدعم وساعات الرد
+                  </h3>
+
+                  <label className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 cursor-pointer">
+                    <span className="font-bold">تفعيل شات الدعم والرد التلقائي</span>
+                    <input
+                      type="checkbox"
+                      checked={chatSettings.is_active}
+                      onChange={(e) =>
+                        setChatSettings((p) => ({ ...p, is_active: e.target.checked }))
+                      }
+                      className="w-4 h-4 rounded text-indigo-600"
+                    />
+                  </label>
+
+                  <div>
+                    <label className="block font-bold mb-1">ساعات العمل / الرد يومياً</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={chatSettings.work_hours_per_day}
+                      onChange={(e) =>
+                        setChatSettings((p) => ({
+                          ...p,
+                          work_hours_per_day: Number(e.target.value) || 7,
+                        }))
+                      }
+                      className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold mb-1">نص مدة الرد المعروض للمدراء</label>
+                    <input
+                      type="text"
+                      value={chatSettings.response_time_label}
+                      onChange={(e) =>
+                        setChatSettings((p) => ({ ...p, response_time_label: e.target.value }))
+                      }
+                      className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold mb-1">رسالة الرد التلقائي الأولى</label>
+                    <textarea
+                      rows={3}
+                      value={chatSettings.auto_reply_text}
+                      onChange={(e) =>
+                        setChatSettings((p) => ({ ...p, auto_reply_text: e.target.value }))
+                      }
+                      className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={savingChatSettings}
+                    className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition disabled:opacity-50"
+                  >
+                    {savingChatSettings ? "جاري الحفظ..." : "حفظ إعدادات الشات"}
+                  </button>
+                </form>
               </div>
             )}
 

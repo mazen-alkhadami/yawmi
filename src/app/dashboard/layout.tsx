@@ -17,6 +17,7 @@ import { GlobalBroadcastBanner } from "@/components/GlobalBroadcastBanner";
 import { AuthenticatedOnboardingPrompts } from "@/components/AuthenticatedOnboardingPrompts";
 import { UpgradePromptModal, UpgradeModalPayload } from "@/components/UpgradePromptModal";
 import { CompanySupportRequestModal } from "@/components/CompanySupportRequestModal";
+import { ManagerSupportChatWidget } from "@/components/ManagerSupportChatWidget";
 import { hasFeature, PlanFeatureKey } from "@/lib/planFeatures";
 import { normalizePricingConfig, PricingConfig } from "@/lib/usePlatformContact";
 import {
@@ -959,6 +960,7 @@ export default function DashboardLayout({
         payload={featureUpgradePayload}
       />
       <AuthenticatedOnboardingPrompts />
+      <ManagerSupportChatWidget />
     </CompanyDashboardContext.Provider>
   );
 }
