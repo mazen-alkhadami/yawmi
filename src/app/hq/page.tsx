@@ -119,7 +119,7 @@ export default function SuperAdminHQPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"overview" | "companies" | "upgrades" | "support" | "settings">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "companies" | "upgrades" | "support" | "support_chat" | "settings">("overview");
   const [supportRequests, setSupportRequests] = useState<any[]>([]);
   const [supportFilter, setSupportFilter] = useState<"all" | "pending" | "completed" | "rejected">("all");
   const [supportError, setSupportError] = useState<string | null>(null);
@@ -233,6 +233,7 @@ export default function SuperAdminHQPage() {
       const tabParam = new URLSearchParams(window.location.search).get("tab");
       if (
         tabParam === "support" ||
+        tabParam === "support_chat" ||
         tabParam === "upgrades" ||
         tabParam === "companies" ||
         tabParam === "settings" ||
@@ -1347,11 +1348,28 @@ export default function SuperAdminHQPage() {
                       : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
                   }`}
                 >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  <span>طلبات المنشآت والدعم</span>
-                  {supportRequests.filter((r) => r.status === "pending").length > 0 && (
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>طلبات المنشآت</span>
+                  {supportRequests.filter((r) => r.request_type === "reactivation" && r.status === "pending").length > 0 && (
                     <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500 text-white font-bold">
-                      {supportRequests.filter((r) => r.status === "pending").length}
+                      {supportRequests.filter((r) => r.request_type === "reactivation" && r.status === "pending").length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  onClick={() => setActiveTab("support_chat")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center gap-1.5 ${
+                    activeTab === "support_chat"
+                      ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                  }`}
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>شات الدعم</span>
+                  {chatConvs.reduce((sum, c) => sum + (c.unread_count || 0), 0) > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500 text-white font-bold">
+                      {chatConvs.reduce((sum, c) => sum + (c.unread_count || 0), 0)}
                     </span>
                   )}
                 </button>
@@ -1767,39 +1785,44 @@ export default function SuperAdminHQPage() {
               </div>
             )}
 
-            {/* TAB: Support & Change Requests from Companies */}
+            {/* TAB: Company Activation Requests */}
             {activeTab === "support" && (
               <div className="rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
                 <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                      طلبات المنشآت والدعم (إعادة التنشيط والتعديلات والاستثناءات)
+                      طلبات المنشآت (تنشيط الشركات)
                     </h3>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      مراجعة الطلبات الواردة من مديري الشركات وتنفيذها تلقائياً بنقرة واحدة
+                      مراجعة طلبات تنشيط المنشآت الواردة من المدراء وتفعيلها تلقائياً بنقرة واحدة
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    {(["all", "pending", "completed", "rejected"] as const).map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setSupportFilter(st)}
-                        className={`px-2.5 py-1 rounded-lg font-bold border transition ${
-                          supportFilter === st
-                            ? "bg-indigo-50 dark:bg-indigo-950 border-indigo-300 text-indigo-700 dark:text-indigo-300"
-                            : "border-slate-200 dark:border-slate-700 text-slate-500"
-                        }`}
-                      >
-                        {st === "all"
-                          ? `الكل (${supportRequests.length})`
-                          : st === "pending"
-                          ? `معلق (${supportRequests.filter((r) => r.status === "pending").length})`
-                          : st === "completed"
-                          ? `مكتمل (${supportRequests.filter((r) => r.status === "completed").length})`
-                          : `مرفوض (${supportRequests.filter((r) => r.status === "rejected").length})`}
-                      </button>
-                    ))}
+                    {(() => {
+                      const activationOnly = supportRequests.filter(
+                        (r) => r.request_type === "reactivation"
+                      );
+                      return (["all", "pending", "completed", "rejected"] as const).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setSupportFilter(st)}
+                          className={`px-2.5 py-1 rounded-lg font-bold border transition ${
+                            supportFilter === st
+                              ? "bg-indigo-50 dark:bg-indigo-950 border-indigo-300 text-indigo-700 dark:text-indigo-300"
+                              : "border-slate-200 dark:border-slate-700 text-slate-500"
+                          }`}
+                        >
+                          {st === "all"
+                            ? `الكل (${activationOnly.length})`
+                            : st === "pending"
+                            ? `معلق (${activationOnly.filter((r) => r.status === "pending").length})`
+                            : st === "completed"
+                            ? `مكتمل (${activationOnly.filter((r) => r.status === "completed").length})`
+                            : `مرفوض (${activationOnly.filter((r) => r.status === "rejected").length})`}
+                        </button>
+                      ));
+                    })()}
                     <button
                       type="button"
                       onClick={loadSupportRequests}
@@ -1827,6 +1850,7 @@ export default function SuperAdminHQPage() {
 
                 {(() => {
                   const filteredSupport = supportRequests
+                    .filter((r) => r.request_type === "reactivation")
                     .filter((r) => (supportFilter === "all" ? true : r.status === supportFilter))
                     .sort((a, b) => {
                       if (a.status === "pending" && b.status !== "pending") return -1;
@@ -1952,8 +1976,8 @@ export default function SuperAdminHQPage() {
               </div>
             )}
 
-            {/* Live Support Chat + Settings Section inside Support Tab */}
-            {activeTab === "support" && (
+            {/* TAB: Dedicated Support Chat & Response Hours Settings */}
+            {activeTab === "support_chat" && (
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                 {/* Conversations & Live Reply */}
                 <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm flex flex-col min-h-[420px]">

@@ -1072,15 +1072,15 @@ export default function CompanySettingsPage() {
         </div>
       )}
 
-      {/* Platform Support / Change Requests Card */}
+      {/* Company Activation Request Card */}
       <div className="p-6 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              تقديم طلب تعديل لإدارة المنصة
+              طلب تنشيط الشركة
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              لتصحيح خطأ إملائي في التسجيل أو طلب استثناء إداري لمرة واحدة خارج الباقة.
+              قدّم طلب تنشيط المنشأة مباشرة لإدارة المنصة وتابع حالة الطلب، أو استخدم شات الدعم المباشر للاستفسارات.
             </p>
           </div>
           <button
@@ -1088,7 +1088,7 @@ export default function CompanySettingsPage() {
             onClick={() => setSupportModalOpen(true)}
             className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition shrink-0"
           >
-            تقديم طلب تعديل لإدارة المنصة
+            طلب تنشيط الشركة
           </button>
         </div>
 
@@ -1130,7 +1130,6 @@ export default function CompanySettingsPage() {
       <CompanySupportRequestModal
         isOpen={supportModalOpen}
         onClose={() => setSupportModalOpen(false)}
-        defaultType="profile_change"
         onSubmitted={loadSettingsData}
       />
     </div>

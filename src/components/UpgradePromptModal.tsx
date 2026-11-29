@@ -113,8 +113,7 @@ export function UpgradePromptModal({ isOpen, onClose, payload }: UpgradePromptMo
       <CompanySupportRequestModal
         isOpen={supportModalOpen}
         onClose={() => setSupportModalOpen(false)}
-        defaultType="plan_exception"
-        defaultSubject={`طلب استثناء: ${titleAr}`}
+        defaultSubject={`طلب تنشيط / استثناء: ${titleAr}`}
       />
     </>
   );

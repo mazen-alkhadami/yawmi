@@ -1,14 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import { X, Send, Loader2, CheckCircle2, AlertCircle, LifeBuoy } from "lucide-react";
-
-export type SupportRequestType = "reactivation" | "profile_change" | "plan_exception" | "other";
+import { X, Send, Loader2, CheckCircle2, AlertCircle, ShieldCheck } from "lucide-react";
 
 interface CompanySupportRequestModalProps {
   isOpen: boolean;
   onClose: () => void;
-  defaultType?: SupportRequestType;
   defaultSubject?: string;
   onSubmitted?: () => void;
 }
@@ -16,11 +13,9 @@ interface CompanySupportRequestModalProps {
 export function CompanySupportRequestModal({
   isOpen,
   onClose,
-  defaultType = "profile_change",
-  defaultSubject = "",
+  defaultSubject = "طلب تنشيط الشركة",
   onSubmitted,
 }: CompanySupportRequestModalProps) {
-  const [requestType, setRequestType] = useState<SupportRequestType>(defaultType);
   const [subject, setSubject] = useState(defaultSubject);
   const [details, setDetails] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -38,16 +33,16 @@ export function CompanySupportRequestModal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          request_type: requestType,
-          subject: subject.trim(),
+          request_type: "reactivation",
+          subject: subject.trim() || "طلب تنشيط الشركة",
           details: details.trim(),
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data?.error || "تعذر إرسال الطلب لإدارة المنصة.");
+        throw new Error(data?.error || "تعذر إرسال طلب تنشيط الشركة.");
       }
-      setFeedback({ ok: true, text: "تم إرسال طلبك لإدارة المنصة بنجاح ✓" });
+      setFeedback({ ok: true, text: "تم إرسال طلب تنشيط الشركة لإدارة المنصة بنجاح ✓" });
       setDetails("");
       onSubmitted?.();
       setTimeout(() => {
@@ -75,14 +70,14 @@ export function CompanySupportRequestModal({
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-              <LifeBuoy className="w-5 h-5" />
+              <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                تقديم طلب لإدارة المنصة
+                طلب تنشيط الشركة
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                لطلبات تعديل البيانات أو الاستثناءات أو الدعم الإداري
+                أرسل طلب تنشيط المنشأة مباشرة إلى إدارة المنصة
               </p>
             </div>
           </div>
@@ -111,22 +106,6 @@ export function CompanySupportRequestModal({
         <div className="space-y-3 text-xs">
           <div>
             <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-              نوع الطلب
-            </label>
-            <select
-              value={requestType}
-              onChange={(e) => setRequestType(e.target.value as SupportRequestType)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-            >
-              <option value="profile_change">تعديل بيانات المنشأة / تصحيح خطأ إملائي</option>
-              <option value="plan_exception">طلب استثناء أو زيادة مؤقتة خارج الباقة</option>
-              <option value="reactivation">طلب إعادة تنشيط المنشأة</option>
-              <option value="other">طلب دعم إداري آخر</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
               عنوان الطلب <span className="text-red-500">*</span>
             </label>
             <input
@@ -135,14 +114,14 @@ export function CompanySupportRequestModal({
               minLength={3}
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              placeholder="مثال: تصحيح السجل التجاري أو طلب استثناء فرع إضافي"
+              placeholder="طلب تنشيط الشركة"
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
             />
           </div>
 
           <div>
             <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-              التفاصيل <span className="text-red-500">*</span>
+              التفاصيل / المبرر <span className="text-red-500">*</span>
             </label>
             <textarea
               required
@@ -150,7 +129,7 @@ export function CompanySupportRequestModal({
               rows={3}
               value={details}
               onChange={(e) => setDetails(e.target.value)}
-              placeholder="اشرح التعديل أو الاستثناء المطلوب بوضوح..."
+              placeholder="اكتب سبب طلب تنشيط المنشأة أو أي ملاحظات إضافية للإدارة..."
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
             />
           </div>
@@ -163,7 +142,7 @@ export function CompanySupportRequestModal({
             className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition disabled:opacity-50"
           >
             {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-            <span>إرسال الطلب</span>
+            <span>إرسال طلب تنشيط الشركة</span>
           </button>
           <button
             type="button"

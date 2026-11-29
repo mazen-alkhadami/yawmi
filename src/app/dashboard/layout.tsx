@@ -441,8 +441,7 @@ export default function DashboardLayout({
         <CompanySupportRequestModal
           isOpen={reactivationModalOpen}
           onClose={() => setReactivationModalOpen(false)}
-          defaultType="reactivation"
-          defaultSubject={`طلب إعادة تنشيط منشأة ${company.name}`}
+          defaultSubject={`طلب تنشيط منشأة ${company.name}`}
         />
       </div>
     );

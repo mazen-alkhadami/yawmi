@@ -275,7 +275,7 @@ export async function POST(request: Request) {
               {
                 title: `رسالة دعم من ${compRow?.name || "منشأة"}`,
                 body: content.slice(0, 120),
-                url: "/hq?tab=support",
+                url: "/hq?tab=support_chat",
                 category: "support_chat_message",
               }
             );
@@ -359,7 +359,7 @@ export async function POST(request: Request) {
           {
             title: `${type === "request" ? "طلب محادثة جديد" : "استفسار جديد"} — ${compRow?.name || "منشأة"}`,
             body: content.slice(0, 120),
-            url: "/hq?tab=support",
+            url: "/hq?tab=support_chat",
             category: "support_chat_new",
           }
         );
