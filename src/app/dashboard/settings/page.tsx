@@ -8,6 +8,7 @@ import { getCachedData, setCachedData } from "@/lib/instantCache";
 import { applyDynamicThemeColor, THEME_COLOR_PRESETS } from "@/lib/themeColor";
 import { normalizePricingConfig } from "@/lib/usePlatformContact";
 import { hasFeature } from "@/lib/planFeatures";
+import { CompanySupportRequestModal } from "@/components/CompanySupportRequestModal";
 import { PushNotificationToggle } from "@/components/PushNotificationToggle";
 import { triggerPushEvent } from "@/lib/push/triggerClient";
 import {
@@ -103,6 +104,8 @@ export default function CompanySettingsPage() {
   const [receiptUrl, setReceiptUrl] = useState("");
   const [submittingUpgrade, setSubmittingUpgrade] = useState(false);
   const [upgradeAlert, setUpgradeAlert] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [supportModalOpen, setSupportModalOpen] = useState(false);
+  const [hqSupportHistory, setHqSupportHistory] = useState<any[]>([]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -162,7 +165,7 @@ export default function CompanySettingsPage() {
     }
 
     try {
-      const [bRes, eRes, platRes, upgRes] = await Promise.all([
+      const [bRes, eRes, platRes, upgRes, supRes] = await Promise.all([
         supabase
           .from("branches")
           .select("id", { count: "exact", head: true })
@@ -179,7 +182,13 @@ export default function CompanySettingsPage() {
           .select("*")
           .eq("company_id", company.id)
           .order("created_at", { ascending: false }),
+        fetch("/api/hq/support-requests", { cache: "no-store" })
+          .then((r) => r.json())
+          .catch(() => ({ data: [] })),
       ]);
+      if (Array.isArray(supRes?.data)) {
+        setHqSupportHistory(supRes.data);
+      }
 
       const bCount = bRes.count || 0;
       const eCount = eRes.count || 0;
@@ -1062,6 +1071,68 @@ export default function CompanySettingsPage() {
           </div>
         </div>
       )}
+
+      {/* Platform Support / Change Requests Card */}
+      <div className="p-6 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              تقديم طلب تعديل لإدارة المنصة
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              لتصحيح خطأ إملائي في التسجيل أو طلب استثناء إداري لمرة واحدة خارج الباقة.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSupportModalOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition shrink-0"
+          >
+            تقديم طلب تعديل لإدارة المنصة
+          </button>
+        </div>
+
+        {hqSupportHistory.length > 0 && (
+          <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-700">
+            <span className="text-[11px] font-bold text-slate-500 block">الطلبات المرسلة مؤخراً:</span>
+            <div className="space-y-2">
+              {hqSupportHistory.slice(0, 5).map((req) => (
+                <div
+                  key={req.id}
+                  className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-800 dark:text-slate-100 truncate">{req.subject}</div>
+                    <div className="text-[11px] text-slate-400 truncate">{req.details}</div>
+                  </div>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                      req.status === "completed"
+                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                        : req.status === "rejected"
+                        ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
+                        : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                    }`}
+                  >
+                    {req.status === "completed"
+                      ? "مكتمل"
+                      : req.status === "rejected"
+                      ? "مرفوض"
+                      : "قيد المراجعة"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <CompanySupportRequestModal
+        isOpen={supportModalOpen}
+        onClose={() => setSupportModalOpen(false)}
+        defaultType="profile_change"
+        onSubmitted={loadSettingsData}
+      />
     </div>
   );
 }

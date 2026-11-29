@@ -16,6 +16,7 @@ import { applyDynamicThemeColor } from "@/lib/themeColor";
 import { GlobalBroadcastBanner } from "@/components/GlobalBroadcastBanner";
 import { AuthenticatedOnboardingPrompts } from "@/components/AuthenticatedOnboardingPrompts";
 import { UpgradePromptModal, UpgradeModalPayload } from "@/components/UpgradePromptModal";
+import { CompanySupportRequestModal } from "@/components/CompanySupportRequestModal";
 import { hasFeature, PlanFeatureKey } from "@/lib/planFeatures";
 import { normalizePricingConfig, PricingConfig } from "@/lib/usePlatformContact";
 import {
@@ -39,6 +40,7 @@ import {
   Landmark,
   Check,
   Copy,
+  AlertCircle,
 } from "lucide-react";
 
 export interface PlatformContactSettings {
@@ -120,6 +122,7 @@ export default function DashboardLayout({
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [featureUpgradePayload, setFeatureUpgradePayload] = useState<UpgradeModalPayload | null>(null);
+  const [reactivationModalOpen, setReactivationModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<any>(null);
   const [company, setCompany] = useState<any>(null);
@@ -384,6 +387,65 @@ export default function DashboardLayout({
     setCopiedBankField(field);
     setTimeout(() => setCopiedBankField(null), 1800);
   };
+
+  if (!loading && company?.status === "suspended") {
+    return (
+      <div
+        className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex items-center justify-center p-6 font-cairo"
+        dir="rtl"
+      >
+        <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900 shadow-2xl p-8 text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+            <AlertCircle className="w-8 h-8" />
+          </div>
+          <h1 className="text-xl font-extrabold">تم إيقاف حساب المنشأة مؤقتاً</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-semibold">
+            تم إيقاف حساب المنشأة مؤقتاً من قِبل إدارة المنصة.
+          </p>
+
+          <div className="space-y-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => setReactivationModalOpen(true)}
+              className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition shadow-sm"
+            >
+              طلب إعادة تنشيط الشركة
+            </button>
+
+            {(whatsappUrl || supportEmail) && (
+              <a
+                href={
+                  whatsappUrl
+                    ? `${whatsappUrl}?text=${encodeURIComponent(`مرحباً فريق يَومي، نرجو المساعدة بخصوص إيقاف منشأة (${company.name}).`)}`
+                    : `mailto:${supportEmail}?subject=${encodeURIComponent(`دعم فني - ${company.name}`)}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition shadow-sm block"
+              >
+                التواصل مع الدعم الفني
+              </a>
+            )}
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition"
+            >
+              تسجيل الخروج
+            </button>
+          </div>
+        </div>
+
+        <CompanySupportRequestModal
+          isOpen={reactivationModalOpen}
+          onClose={() => setReactivationModalOpen(false)}
+          defaultType="reactivation"
+          defaultSubject={`طلب إعادة تنشيط منشأة ${company.name}`}
+        />
+      </div>
+    );
+  }
 
   return (
     <CompanyDashboardContext.Provider

@@ -119,7 +119,9 @@ export default function SuperAdminHQPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"overview" | "companies" | "upgrades" | "settings">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "companies" | "upgrades" | "support" | "settings">("overview");
+  const [supportRequests, setSupportRequests] = useState<any[]>([]);
+  const [resolvingSupportId, setResolvingSupportId] = useState<string | null>(null);
 
   // Overview Stats
   const [totalCompanies, setTotalCompanies] = useState(0);
@@ -317,6 +319,7 @@ export default function SuperAdminHQPage() {
       const nextComps = (compsRes.data as any) || [];
       const nextNewComps = nextComps.filter((c: any) => (c.created_at || "").startsWith(todayStr)).length;
       const nextReqs = (reqsRes.data as any) || [];
+      loadSupportRequests();
 
       setTotalCompanies(nextTotal);
       setActiveCompanies(nextActive);
@@ -525,7 +528,55 @@ export default function SuperAdminHQPage() {
     router.push("/login");
   };
 
-  // Toggle Company Status (Active / Suspended)
+  const loadSupportRequests = async () => {
+    try {
+      const res = await fetch("/api/hq/support-requests", { cache: "no-store" });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(json?.data)) {
+        setSupportRequests(json.data);
+      }
+    } catch {
+      // non-blocking
+    }
+  };
+
+  const handleResolveSupportRequest = async (
+    req: any,
+    status: "completed" | "rejected",
+    reactivateCompany = false
+  ) => {
+    setResolvingSupportId(req.id);
+    try {
+      const res = await fetch("/api/hq/support-requests", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: req.id,
+          status,
+          reactivate_company: reactivateCompany,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error || "تعذر تحديث حالة الطلب.");
+      }
+      await Promise.all([loadSupportRequests(), loadCompanies(), loadOverviewStats()]);
+      showHqToast(
+        true,
+        reactivateCompany
+          ? "تمت إعادة تنشيط الشركة وإغلاق الطلب بنجاح ✓"
+          : status === "completed"
+          ? "تم تنفيذ وإغلاق الطلب بنجاح ✓"
+          : "تم رفض الطلب."
+      );
+    } catch (err: any) {
+      showHqToast(false, err?.message || "حدث خطأ أثناء معالجة الطلب.");
+    } finally {
+      setResolvingSupportId(null);
+    }
+  };
+
+  // Toggle Company Status (Active / Suspended) via protected server API
   const handleToggleCompanyStatus = async (comp: CompanyRecord) => {
     const nextStatus = comp.status === "active" ? "suspended" : "active";
     const confirmPrompt =
@@ -536,18 +587,28 @@ export default function SuperAdminHQPage() {
     if (!confirm(confirmPrompt)) return;
 
     try {
-      const { error } = await supabase
-        .from("companies")
-        .update({ status: nextStatus })
-        .eq("id", comp.id);
+      const res = await fetch("/api/hq/companies/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyId: comp.id, status: nextStatus }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "تعذر تحديث حالة الشركة.");
+      }
 
-      if (error) throw error;
       setCompanies((prev) =>
         prev.map((c) => (c.id === comp.id ? { ...c, status: nextStatus } : c))
       );
-      loadOverviewStats();
+      await loadOverviewStats();
+      showHqToast(
+        true,
+        nextStatus === "suspended"
+          ? `تم إيقاف شركة (${comp.name}) مؤقتاً.`
+          : `تمت إعادة تنشيط شركة (${comp.name}) بنجاح ✓`
+      );
     } catch (err: any) {
-      alert("Error updating company status: " + (err.message || err));
+      showHqToast(false, err?.message || "فشل تحديث حالة الشركة.");
     }
   };
 
@@ -1076,6 +1137,23 @@ export default function SuperAdminHQPage() {
                 </button>
 
                 <button
+                  onClick={() => setActiveTab("support")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center gap-1.5 ${
+                    activeTab === "support"
+                      ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                  }`}
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>طلبات المنشآت والدعم</span>
+                  {supportRequests.filter((r) => r.status === "pending").length > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500 text-white font-bold">
+                      {supportRequests.filter((r) => r.status === "pending").length}
+                    </span>
+                  )}
+                </button>
+
+                <button
                   onClick={() => setActiveTab("settings")}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center gap-1.5 ${
                     activeTab === "settings"
@@ -1483,6 +1561,130 @@ export default function SuperAdminHQPage() {
                     </table>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* TAB: Support & Change Requests from Companies */}
+            {activeTab === "support" && (
+              <div className="rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
+                <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      طلبات المنشآت والدعم (إعادة التنشيط والتعديلات والاستثناءات)
+                    </h3>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      مراجعة الطلبات الواردة من مديري الشركات واتخاذ إجراء فوري
+                    </p>
+                  </div>
+                </div>
+
+                {supportRequests.length === 0 ? (
+                  <div className="py-16 text-center text-slate-400 space-y-2">
+                    <MessageCircle className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600" />
+                    <p className="text-xs">لا توجد طلبات دعم أو تعديل من الشركات حالياً.</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-700/60">
+                    {supportRequests.map((req) => {
+                      const compObj = companies.find((c) => c.id === req.company_id);
+                      const typeLabel =
+                        req.request_type === "reactivation"
+                          ? "طلب إعادة تنشيط"
+                          : req.request_type === "profile_change"
+                          ? "تعديل بيانات"
+                          : req.request_type === "plan_exception"
+                          ? "استثناء باقة"
+                          : "دعم إداري";
+                      return (
+                        <div key={req.id} className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-xs">
+                          <div className="space-y-1.5 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-extrabold text-sm text-slate-900 dark:text-white">
+                                {req.company?.name || compObj?.name || "شركة"}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  req.request_type === "reactivation"
+                                    ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                                    : "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800"
+                                }`}
+                              >
+                                {typeLabel}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  req.status === "completed"
+                                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                    : req.status === "rejected"
+                                    ? "bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300"
+                                    : "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                                }`}
+                              >
+                                {req.status === "completed"
+                                  ? "مكتمل"
+                                  : req.status === "rejected"
+                                  ? "مرفوض"
+                                  : "قيد الانتظار"}
+                              </span>
+                              <span className="text-[11px] text-slate-400 font-mono">
+                                {new Date(req.created_at).toLocaleDateString("ar-SA")}
+                              </span>
+                            </div>
+                            <div className="font-bold text-slate-800 dark:text-slate-200">{req.subject}</div>
+                            <p className="text-slate-500 dark:text-slate-400 leading-relaxed">{req.details}</p>
+                            {req.requester?.full_name && (
+                              <div className="text-[11px] text-slate-400">
+                                مقدم الطلب: {req.requester.full_name} {req.requester.email ? `(${req.requester.email})` : ""}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {compObj && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditCompany(compObj)}
+                                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-bold transition"
+                              >
+                                فتح تعديل الشركة
+                              </button>
+                            )}
+                            {req.status === "pending" && (
+                              <>
+                                {(req.request_type === "reactivation" || req.company?.status === "suspended") && (
+                                  <button
+                                    type="button"
+                                    disabled={resolvingSupportId === req.id}
+                                    onClick={() => handleResolveSupportRequest(req, "completed", true)}
+                                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition disabled:opacity-50"
+                                  >
+                                    إعادة تنشيط وإغلاق
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={resolvingSupportId === req.id}
+                                  onClick={() => handleResolveSupportRequest(req, "completed", false)}
+                                  className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition disabled:opacity-50"
+                                >
+                                  تنفيذ وإغلاق
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={resolvingSupportId === req.id}
+                                  onClick={() => handleResolveSupportRequest(req, "rejected", false)}
+                                  className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 font-bold transition disabled:opacity-50"
+                                >
+                                  رفض
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 

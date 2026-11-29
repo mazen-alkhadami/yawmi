@@ -547,7 +547,7 @@ export default function EmployeeApp() {
         inReqsRes,
       ] = await Promise.all([
         prof.company_id
-          ? supabase.from("companies").select("id, name, logo_url, primary_color").eq("id", prof.company_id).maybeSingle()
+          ? supabase.from("companies").select("id, name, logo_url, primary_color, status").eq("id", prof.company_id).maybeSingle()
           : Promise.resolve({ data: null }),
         prof.branch_id
           ? supabase.from("branches").select("*").eq("id", prof.branch_id).single()
@@ -1690,6 +1690,32 @@ export default function EmployeeApp() {
         );
     }
   };
+
+  if (companyInfo?.status === "suspended") {
+    return (
+      <div
+        className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex items-center justify-center p-6 font-cairo"
+        dir="rtl"
+      >
+        <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900 shadow-2xl p-8 text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+            <Lock className="w-8 h-8" />
+          </div>
+          <h1 className="text-xl font-extrabold">تم إيقاف حساب المنشأة مؤقتاً</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-semibold">
+            تم إيقاف حساب المنشأة مؤقتاً. يرجى التواصل مع إدارة منشأتك أو مديرك المباشر.
+          </p>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition shadow-sm"
+          >
+            تسجيل الخروج
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (deviceMismatchLocked) {
     return (

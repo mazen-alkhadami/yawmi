@@ -195,23 +195,7 @@ export default function LoginPage() {
         throw new Error(t("join_success_desc"));
       }
 
-      // 4. If profile.company_id is not null, query public.companies separately to check status
-      if (profile.company_id) {
-        const { data: company, error: compError } = await supabase
-          .from("companies")
-          .select("status")
-          .eq("id", profile.company_id)
-          .maybeSingle();
-
-        if (compError) {
-          console.error("Company query error:", compError);
-        }
-
-        if (company && company.status === "suspended") {
-          await supabase.auth.signOut();
-          throw new Error(t("company_suspended"));
-        }
-      }
+      // 4. Role-aware suspended company screens are handled inside /dashboard, /app, and /supervisor
 
       // 4b. Strict Device Binding Enforcement for Employees
       if (profile.role === "employee") {

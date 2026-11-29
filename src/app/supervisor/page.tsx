@@ -176,6 +176,7 @@ export default function BranchSupervisorPage() {
 
   // Employee action loading
   const [empActionLoading, setEmpActionLoading] = useState<string | null>(null);
+  const [companySuspended, setCompanySuspended] = useState(false);
 
   // Auto-opened Employee Assignment Modal
   const [shiftTemplates, setShiftTemplates] = useState<Array<{ id: string; name: string }>>([]);
@@ -254,10 +255,11 @@ export default function BranchSupervisorPage() {
       if (profileData.company_id) {
         const { data: compRow } = await supabase
           .from("companies")
-          .select("primary_color")
+          .select("primary_color, status")
           .eq("id", profileData.company_id)
           .maybeSingle();
         if (compRow?.primary_color) compColor = compRow.primary_color;
+        setCompanySuspended(compRow?.status === "suspended");
       }
       setCompanyPrimaryColor(compColor);
       const activeColor =
@@ -704,6 +706,32 @@ export default function BranchSupervisorPage() {
       return ts;
     }
   };
+
+  if (companySuspended) {
+    return (
+      <div
+        className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex items-center justify-center p-6 font-cairo"
+        dir="rtl"
+      >
+        <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900 shadow-2xl p-8 text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <h1 className="text-xl font-extrabold">تم إيقاف حساب المنشأة مؤقتاً</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-semibold">
+            تم إيقاف حساب المنشأة مؤقتاً. يرجى التواصل مع إدارة منشأتك أو مديرك المباشر.
+          </p>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition shadow-sm"
+          >
+            تسجيل الخروج
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
