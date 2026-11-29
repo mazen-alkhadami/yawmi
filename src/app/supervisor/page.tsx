@@ -599,6 +599,14 @@ export default function BranchSupervisorPage() {
         .eq("id", emp.id);
 
       if (error) throw error;
+      fetch("/api/auth/send-approval-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employeeId: emp.id,
+          employeeName: emp.full_name,
+        }),
+      }).catch(() => {});
       setPendingEmployees((prev) => prev.filter((item) => item.id !== emp.id));
 
       // Auto-open assignment modal immediately!

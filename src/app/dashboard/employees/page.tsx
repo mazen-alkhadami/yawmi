@@ -179,6 +179,16 @@ export default function EmployeesManagementPage() {
         .eq("company_id", company!.id);
 
       if (error) throw error;
+      fetch("/api/auth/send-approval-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employeeId: emp.id,
+          employeeEmail: emp.email,
+          employeeName: emp.full_name,
+          companyName: company?.name,
+        }),
+      }).catch(() => {});
       if (maxEmployees > 0 && (currentCount + 1) / maxEmployees >= 0.9) {
         triggerPushEvent({
           event: "plan_limit_warning",

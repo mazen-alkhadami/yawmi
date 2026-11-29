@@ -44,10 +44,30 @@ export function PwaInstallModal({ onDismissOrComplete }: PwaInstallModalProps) {
     // On iOS Safari (no beforeinstallprompt), show instructions immediately
     if (iosDetected) {
       setVisible(true);
+      return () => {
+        window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+      };
     }
 
+    // If beforeinstallprompt does not fire shortly (e.g. already installed or unsupported browser),
+    // proceed immediately to PermissionsOnboardingModal.
+    let promptFired = false;
+    const onPrompt = (e: Event) => {
+      promptFired = true;
+      handleBeforeInstall(e);
+    };
+    window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+    window.addEventListener("beforeinstallprompt", onPrompt);
+
+    const fallbackTimer = setTimeout(() => {
+      if (!promptFired) {
+        onDismissOrComplete();
+      }
+    }, 1200);
+
     return () => {
-      window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+      clearTimeout(fallbackTimer);
+      window.removeEventListener("beforeinstallprompt", onPrompt);
     };
   }, [onDismissOrComplete]);
 

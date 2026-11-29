@@ -57,16 +57,13 @@ export default function LoginPage() {
     setResetLoading(true);
     setResetMessage(null);
     try {
-      const redirectUrl =
-        typeof window !== "undefined"
-          ? `${window.location.origin}/reset-password`
-          : "/reset-password";
-
-      const { error } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), {
-        redirectTo: redirectUrl,
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: resetEmail.trim() }),
       });
-
-      if (error) throw error;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "فشل إرسال رابط الاستعادة.");
 
       setResetMessage({
         type: "success",

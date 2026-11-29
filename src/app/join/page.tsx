@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -49,11 +49,90 @@ export default function JoinCompanyPage() {
   const [pendingApproval, setPendingApproval] = useState(false);
   const [emailConfirmationNotice, setEmailConfirmationNotice] = useState(false);
 
+  // Pre-registration Email OTP State
+  const [otpCode, setOtpCode] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpFeedback, setOtpFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setOtpCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [otpCooldown]);
+
+  const handleSendEmailOtp = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setOtpFeedback({ ok: false, text: "يرجى إدخال بريد إلكتروني صحيح أولاً." });
+      return;
+    }
+    setSendingOtp(true);
+    setOtpFeedback(null);
+    try {
+      const res = await fetch("/api/auth/send-email-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (typeof data?.waitSeconds === "number") {
+          setOtpCooldown(data.waitSeconds);
+        }
+        throw new Error(data?.error || "فشل إرسال كود التحقق.");
+      }
+      setOtpSent(true);
+      setOtpCooldown(data?.cooldownSeconds || 60);
+      setOtpFeedback({
+        ok: true,
+        text: "تم إرسال رمز التحقق المكوّن من 6 أرقام إلى بريدك الإلكتروني.",
+      });
+    } catch (err: any) {
+      setOtpFeedback({ ok: false, text: err?.message || "فشل إرسال كود التحقق." });
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanOtp = otpCode.trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setOtpFeedback({ ok: false, text: "يرجى إدخال رمز تحقق صحيح مكوّن من 6 أرقام." });
+      return;
+    }
+    setVerifyingOtp(true);
+    setOtpFeedback(null);
+    try {
+      const res = await fetch("/api/auth/verify-email-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail, otp: cleanOtp }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "رمز التحقق غير صحيح.");
+      }
+      setOtpVerified(true);
+      setOtpFeedback({ ok: true, text: "تم توثيق البريد الإلكتروني بنجاح." });
+    } catch (err: any) {
+      setOtpFeedback({ ok: false, text: err?.message || "فشل التحقق من الرمز." });
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
   const ArrowIcon = dir === "rtl" ? ArrowLeft : ArrowRight;
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!agreedToTerms) return;
+    if (!agreedToTerms || !otpVerified) return;
 
     setErrorMsg(null);
     setLoading(true);
@@ -306,24 +385,91 @@ export default function JoinCompanyPage() {
                   </div>
                 </div>
 
-                {/* Email and Password Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Email Verification + Password */}
+                <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                      {t("email_label")} <span className="text-red-500">*</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder={t("email_placeholder")}
-                        className="w-full px-3.5 py-2.5 ps-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all"
-                        dir="ltr"
-                      />
-                      <Mail className="w-4 h-4 text-slate-400 absolute start-3 top-3" />
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        {t("email_label")} <span className="text-red-500">*</span>
+                      </label>
+                      {otpVerified && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                          ✅ تم توثيق البريد
+                        </span>
+                      )}
                     </div>
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <input
+                          type="email"
+                          required
+                          disabled={otpVerified}
+                          value={email}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            if (otpSent) {
+                              setOtpSent(false);
+                              setOtpCode("");
+                              setOtpFeedback(null);
+                            }
+                          }}
+                          placeholder={t("email_placeholder")}
+                          className="w-full px-3.5 py-2.5 ps-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all disabled:opacity-70 disabled:bg-emerald-50/30 dark:disabled:bg-emerald-950/20"
+                          dir="ltr"
+                        />
+                        <Mail className="w-4 h-4 text-slate-400 absolute start-3 top-3" />
+                      </div>
+                      {!otpVerified && (
+                        <button
+                          type="button"
+                          disabled={sendingOtp || otpCooldown > 0 || !email.trim()}
+                          onClick={handleSendEmailOtp}
+                          className="shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {sendingOtp
+                            ? "جاري الإرسال..."
+                            : otpCooldown > 0
+                            ? `إعادة (${otpCooldown}ث)`
+                            : "إرسال كود التحقق"}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* 6-Digit OTP Verification Box */}
+                    {otpSent && !otpVerified && (
+                      <div className="mt-2.5 flex items-center gap-2 p-2.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/70">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                          placeholder="أدخل الرمز (6 أرقام)"
+                          className="flex-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm font-mono tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          dir="ltr"
+                        />
+                        <button
+                          type="button"
+                          disabled={verifyingOtp || otpCode.length !== 6}
+                          onClick={handleVerifyEmailOtp}
+                          className="shrink-0 px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition disabled:opacity-50"
+                        >
+                          {verifyingOtp ? "جاري التحقق..." : "تحقق"}
+                        </button>
+                      </div>
+                    )}
+
+                    {otpFeedback && (
+                      <p
+                        className={`mt-1.5 text-[11px] font-semibold ${
+                          otpFeedback.ok
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-rose-600 dark:text-rose-400"
+                        }`}
+                      >
+                        {otpFeedback.text}
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -387,7 +533,7 @@ export default function JoinCompanyPage() {
                 {/* Submit Button */}
                 <button
                   type="submit"
-                  disabled={!agreedToTerms || loading}
+                  disabled={!agreedToTerms || !otpVerified || loading}
                   className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-sm bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all mt-4"
                 >
                   {loading ? (
