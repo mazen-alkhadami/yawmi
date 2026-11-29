@@ -59,6 +59,9 @@ export async function sendPushNotification(
 
   if (target.userIds && target.userIds.length > 0) {
     query = query.in("user_id", target.userIds);
+    if (target.companyId) {
+      query = query.eq("company_id", target.companyId);
+    }
   } else if (target.superAdminsOnly) {
     query = query.eq("role", "super_admin");
   } else if (target.companyId) {

@@ -17,7 +17,8 @@ import { AuthenticatedOnboardingPrompts } from "@/components/AuthenticatedOnboar
 import { triggerPushEvent } from "@/lib/push/triggerClient";
 import { verifyQrToken } from "@/lib/attendance/qr";
 import { calculateHaversineDistanceMeters } from "@/lib/attendance/geo";
-import { getRiyadhDateString, getRiyadhTimeParts, parseTimeToMinutes, getEarlyCheckinStatus } from "@/lib/attendance/date";
+import { getRiyadhDateString, getRiyadhTimeParts, parseTimeToMinutes, formatMinutesToHHMM, getEarlyCheckinStatus } from "@/lib/attendance/date";
+import { calculateTimeBalance, formatMinutesAsHoursMins, formatSignedMinutes } from "@/lib/attendance/workHours";
 import { getOrCreateDeviceId, verifyDeviceBinding } from "@/lib/attendance/device";
 import {
   QuickUnlockSettings,
@@ -181,6 +182,16 @@ export default function EmployeeApp() {
   const [reqType, setReqType] = useState<"manual_edit" | "leave" | "permission" | "shift_change" | "device_reset" | "overtime">("leave");
   const [reqReason, setReqReason] = useState("");
   const [reqOvertimeMinutes, setReqOvertimeMinutes] = useState("60");
+  const [postCheckoutOtPrompt, setPostCheckoutOtPrompt] = useState<{
+    date: string;
+    shiftName: string;
+    shiftEndTime: string;
+    actualCheckoutTime: string;
+    extraMinutes: number;
+  } | null>(null);
+  const [quickOtReason, setQuickOtReason] = useState("");
+  const [submittingQuickOt, setSubmittingQuickOt] = useState(false);
+  const [quickOtError, setQuickOtError] = useState<string | null>(null);
   const [reqDate, setReqDate] = useState(getRiyadhDateString());
   const [reqStartDate, setReqStartDate] = useState(getRiyadhDateString());
   const [reqEndDate, setReqEndDate] = useState(getRiyadhDateString());
@@ -1094,8 +1105,23 @@ export default function EmployeeApp() {
         if (!reqReason.trim()) {
           throw new Error("يرجى كتابة سبب أو مبرر العمل الإضافي.");
         }
+        const hasDuplicate = outgoingRequests.some(
+          (r) => r.type === "overtime" && r.payload?.date === reqDate && r.status !== "rejected"
+        );
+        if (hasDuplicate) {
+          throw new Error("يوجد طلب عمل إضافي مرسل مسبقاً لهذا التاريخ.");
+        }
+        const matchedLog = historyLogs.find((l) => l.shift_date === reqDate);
+        const shiftEndStr = shift?.is_dual_shift && shift?.shift2_end ? shift.shift2_end : shift?.shift1_end;
         payload.date = reqDate;
         payload.overtime_minutes = otMins;
+        if (shiftEndStr) payload.shift_end_time = shiftEndStr.slice(0, 5);
+        if (matchedLog?.check_out_at) {
+          payload.actual_checkout_time = formatMinutesToHHMM(
+            getRiyadhTimeParts(new Date(matchedLog.check_out_at)).totalMinutes
+          );
+        }
+        if (shift?.name) payload.shift_name = shift.name;
       }
 
       let attachmentPath: string | null = null;
@@ -1139,6 +1165,73 @@ export default function EmployeeApp() {
       setReqAlert({ type: "error", text: err.message || "فشل إرسال الطلب." });
     } finally {
       setSubmittingReq(false);
+    }
+  };
+
+  // Submit Post-Checkout Quick Overtime Request
+  const handleSubmitQuickOvertime = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!postCheckoutOtPrompt || !profile?.company_id || !user?.id) return;
+    const reason = quickOtReason.trim();
+    if (!reason) {
+      setQuickOtError("يرجى كتابة سبب العمل الإضافي.");
+      return;
+    }
+
+    setSubmittingQuickOt(true);
+    setQuickOtError(null);
+    try {
+      const { data: existingOt } = await supabase
+        .from("requests")
+        .select("id, status, payload")
+        .eq("employee_id", user.id)
+        .eq("type", "overtime")
+        .neq("status", "rejected");
+
+      const duplicateExists = (existingOt || []).some(
+        (r: any) => r?.payload?.date === postCheckoutOtPrompt.date
+      );
+      if (duplicateExists) {
+        setQuickOtError("تم رفع طلب عمل إضافي لهذه الوردية اليوم مسبقاً.");
+        return;
+      }
+
+      const { error } = await supabase.from("requests").insert([
+        {
+          company_id: profile.company_id,
+          branch_id: profile.branch_id || null,
+          employee_id: user.id,
+          type: "overtime",
+          direction: "outgoing",
+          status: "pending",
+          payload: {
+            date: postCheckoutOtPrompt.date,
+            overtime_minutes: postCheckoutOtPrompt.extraMinutes,
+            shift_end_time: postCheckoutOtPrompt.shiftEndTime,
+            actual_checkout_time: postCheckoutOtPrompt.actualCheckoutTime,
+            shift_name: postCheckoutOtPrompt.shiftName,
+            reason,
+          },
+        },
+      ]);
+
+      if (error) throw error;
+
+      triggerPushEvent({
+        event: "request_submitted",
+        title: "طلب عمل إضافي جديد",
+        body: `قدّم ${profile.full_name || "موظف"} طلب عمل إضافي (${postCheckoutOtPrompt.extraMinutes} دقيقة) للمراجعة.`,
+        url: "/dashboard/requests",
+      });
+
+      setPostCheckoutOtPrompt(null);
+      setQuickOtReason("");
+      setReqAlert({ type: "success", text: "تم إرسال طلب العمل الإضافي بنجاح وهو بانتظار اعتماد المدير." });
+      await fetchRequests(user.id);
+    } catch (err: any) {
+      setQuickOtError(err?.message || "فشل إرسال طلب العمل الإضافي.");
+    } finally {
+      setSubmittingQuickOt(false);
     }
   };
 
@@ -1485,6 +1578,38 @@ export default function EmployeeApp() {
         }
 
         setSuccessInfo(t("checkout_success"));
+
+        // Smart Post-Checkout Overtime Prompt (if >= 15 mins past shift end in Asia/Riyadh)
+        const shiftEndStr = shift?.is_dual_shift && shift?.shift2_end ? shift.shift2_end : shift?.shift1_end;
+        const shiftEndMins = parseTimeToMinutes(shiftEndStr);
+        if (shiftEndMins !== null && shiftEndStr) {
+          const checkOutRiyadh = getRiyadhTimeParts(now);
+          const extraMinutes = checkOutRiyadh.totalMinutes - shiftEndMins;
+          if (extraMinutes >= 15) {
+            const { data: existingOt } = await supabase
+              .from("requests")
+              .select("id, status, payload")
+              .eq("employee_id", profile.id)
+              .eq("type", "overtime")
+              .neq("status", "rejected");
+
+            const alreadyRequestedToday = (existingOt || []).some(
+              (r: any) => r?.payload?.date === today
+            );
+
+            if (!alreadyRequestedToday) {
+              setQuickOtReason("");
+              setQuickOtError(null);
+              setPostCheckoutOtPrompt({
+                date: today,
+                shiftName: shift?.name || "",
+                shiftEndTime: shiftEndStr.slice(0, 5),
+                actualCheckoutTime: formatMinutesToHHMM(checkOutRiyadh.totalMinutes),
+                extraMinutes,
+              });
+            }
+          }
+        }
       }
 
       setStep("success");
@@ -2020,6 +2145,54 @@ export default function EmployeeApp() {
                     {language === "ar" ? "طلب إجازة" : "Request Leave"}
                   </button>
                 </div>
+
+                {/* Unified +/- Time Balance Card (Last 30 Days) */}
+                {(() => {
+                  const shiftEndStr =
+                    shift?.is_dual_shift && shift?.shift2_end ? shift.shift2_end : shift?.shift1_end;
+                  const bal = calculateTimeBalance(historyLogs, shiftEndStr);
+                  return (
+                    <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                          <Clock className="w-4 h-4 text-indigo-500" />
+                          <span>{language === "ar" ? "رصيد ساعات الدوام (+/-)" : "Time Balance (+/-)"}</span>
+                        </span>
+                        <span
+                          dir="ltr"
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-black font-mono ${
+                            bal.netBalanceMinutes > 0
+                              ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                              : bal.netBalanceMinutes < 0
+                              ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                              : "bg-slate-100 dark:bg-slate-800 text-slate-500"
+                          }`}
+                        >
+                          {formatSignedMinutes(bal.netBalanceMinutes, language)}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5 text-xs">
+                        <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/60">
+                          <span className="text-[11px] text-emerald-700 dark:text-emerald-300 block">
+                            {language === "ar" ? "إضافي معتمد (+)" : "Approved OT (+)"}
+                          </span>
+                          <span className="text-sm font-black font-mono text-emerald-700 dark:text-emerald-300" dir="ltr">
+                            +{formatMinutesAsHoursMins(bal.approvedOvertimeMinutes, language)}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900/60">
+                          <span className="text-[11px] text-rose-700 dark:text-rose-300 block">
+                            {language === "ar" ? "تأخير / خروج مبكر (-)" : "Late / Early (-)"}
+                          </span>
+                          <span className="text-sm font-black font-mono text-rose-700 dark:text-rose-300" dir="ltr">
+                            -{formatMinutesAsHoursMins(bal.totalNegativeMinutes, language)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Latest Announcement Preview Card */}
                 {announcements.length > 0 && (
@@ -3520,6 +3693,105 @@ export default function EmployeeApp() {
           accentColor={companyInfo?.primary_color || selectedThemeColor}
         />
       )}
+
+      {/* Smart Post-Checkout Quick Overtime Modal */}
+      {postCheckoutOtPrompt && (
+        <div
+          className="fixed inset-0 z-[75] bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 font-cairo"
+          dir="rtl"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleSubmitQuickOvertime}
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4 animate-fade-in-up"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Clock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                    لديك {postCheckoutOtPrompt.extraMinutes} دقيقة إضافية بعد نهاية الدوام
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    هل تود رفع طلب عمل إضافي (أوفر تايم) لاعتمادها من المدير؟
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPostCheckoutOtPrompt(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                aria-label="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-center text-[11px]">
+              <div>
+                <span className="text-slate-400 block">نهاية الوردية</span>
+                <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                  {postCheckoutOtPrompt.shiftEndTime}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">انصرافك الفعلي</span>
+                <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                  {postCheckoutOtPrompt.actualCheckoutTime}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">المدة الإضافية</span>
+                <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
+                  +{postCheckoutOtPrompt.extraMinutes} د
+                </span>
+              </div>
+            </div>
+
+            {quickOtError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-700 dark:text-rose-300">
+                {quickOtError}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                السبب <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                required
+                rows={3}
+                value={quickOtReason}
+                onChange={(e) => setQuickOtReason(e.target.value)}
+                placeholder="مثال: إنهاء مهام / خدمة عميل"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="submit"
+                disabled={submittingQuickOt}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                {submittingQuickOt && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>إرسال الطلب</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPostCheckoutOtPrompt(null)}
+                className="py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+              >
+                تخطي
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       <AuthenticatedOnboardingPrompts />
     </div>
   );

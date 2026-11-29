@@ -1240,10 +1240,25 @@ export default function BranchSupervisorPage() {
                               </p>
                             )}
                             {req.type === "overtime" && (
-                              <p>
-                                <strong>التاريخ:</strong> {req.payload?.date} &bull; <strong>المدة المطلوبة:</strong>{" "}
-                                {req.payload?.overtime_minutes || 0} دقيقة
-                              </p>
+                              <div className="space-y-1">
+                                <p>
+                                  <strong>التاريخ:</strong> {req.payload?.date} &bull; <strong>المدة المطلوبة:</strong>{" "}
+                                  <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                                    +{req.payload?.overtime_minutes || 0} دقيقة
+                                  </span>
+                                </p>
+                                {(req.payload?.shift_end_time || req.payload?.actual_checkout_time) && (
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                    <strong>نهاية الوردية:</strong>{" "}
+                                    <span className="font-mono">{req.payload?.shift_end_time || "--:--"}</span>
+                                    {" "}&bull;{" "}
+                                    <strong>الانصراف الفعلي:</strong>{" "}
+                                    <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                                      {req.payload?.actual_checkout_time || "--:--"}
+                                    </span>
+                                  </p>
+                                )}
+                              </div>
                             )}
                             {req.payload?.reason && (
                               <p className="text-slate-500 dark:text-slate-400">

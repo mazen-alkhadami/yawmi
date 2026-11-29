@@ -91,7 +91,7 @@ export async function POST(request: Request) {
       const scopedCompanyId = profile.role === "super_admin" ? companyId : profile.company_id;
       const res = await sendPushNotification(
         userIds && Array.isArray(userIds) && userIds.length > 0
-          ? { userIds }
+          ? { userIds, companyId: profile.role === "super_admin" ? undefined : scopedCompanyId }
           : { companyId: scopedCompanyId, roles: roles || ["employee"] },
         { title, body: msgBody, url: url || "/app", category: event }
       );

@@ -201,6 +201,14 @@ export default function SuperAdminHQPage() {
   const [pushTargetCompanyId, setPushTargetCompanyId] = useState("");
   const [sendingBroadcastPush, setSendingBroadcastPush] = useState(false);
   const [broadcastPushMsg, setBroadcastPushMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [hqToast, setHqToast] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const showHqToast = (ok: boolean, text: string) => {
+    setHqToast({ ok, text });
+    setTimeout(() => {
+      setHqToast((prev) => (prev?.text === text ? null : prev));
+    }, 4500);
+  };
 
   useEffect(() => {
     checkAdminAndLoadData();
@@ -567,16 +575,19 @@ export default function SuperAdminHQPage() {
     setEditCompanyModalOpen(true);
   };
 
-  // Save Edit Company
+  // Save Edit Company (via authenticated server API using service_role)
   const handleSaveCompanyEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCompany) return;
     setSavingCompany(true);
 
     try {
-      const { error } = await supabase
-        .from("companies")
-        .update({
+      const res = await fetch("/api/hq/plans", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_company_plan",
+          companyId: editingCompany.id,
           plan: editPlan,
           max_branches: Number(editMaxBranches),
           max_employees: Number(editMaxEmployees),
@@ -584,15 +595,19 @@ export default function SuperAdminHQPage() {
           custom_max_employees: editCustomMaxEmployees.trim() ? Number(editCustomMaxEmployees) : null,
           custom_plan_notes: editCustomPlanNotes.trim() || null,
           subscription_ends_at: editSubscriptionEnd ? `${editSubscriptionEnd}T23:59:59Z` : null,
-        })
-        .eq("id", editingCompany.id);
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "فشل تحديث باقة الشركة.");
+      }
 
-      if (error) throw error;
       setEditCompanyModalOpen(false);
       setEditingCompany(null);
       await loadCompanies();
+      showHqToast(true, "تم حفظ وتحديث باقة الشركة بنجاح ✓");
     } catch (err: any) {
-      alert("Error updating company: " + (err.message || err));
+      showHqToast(false, err?.message || "تعذر تحديث باقة الشركة.");
     } finally {
       setSavingCompany(false);
     }
@@ -619,9 +634,15 @@ export default function SuperAdminHQPage() {
       const daysToAdd = request.billing_cycle === "yearly" ? 365 : 30;
       const expireDate = new Date(now.getTime() + daysToAdd * 24 * 60 * 60 * 1000);
 
-      // Quotas
-      const maxBranches = request.requested_plan === "business" ? 999 : 5;
-      const maxEmployees = request.requested_plan === "business" ? 999 : 50;
+      // Quotas from configured platform pricing
+      const maxBranches =
+        request.requested_plan === "business"
+          ? Number(settings.enterprise_max_branches) || DEFAULT_PRICING_CONFIG.enterprise.max_branches
+          : Number(settings.pro_max_branches) || DEFAULT_PRICING_CONFIG.pro.max_branches;
+      const maxEmployees =
+        request.requested_plan === "business"
+          ? Number(settings.enterprise_max_employees) || DEFAULT_PRICING_CONFIG.enterprise.max_employees
+          : Number(settings.pro_max_employees) || DEFAULT_PRICING_CONFIG.pro.max_employees;
 
       // 3. Update public.companies
       const { error: compErr } = await supabase
@@ -701,42 +722,48 @@ export default function SuperAdminHQPage() {
         global_announcement_severity: settings.global_announcement_severity,
         pricing_config: {
           starter: {
-            monthly: Number(settings.starter_monthly) || 0,
-            annual: Number(settings.starter_annual) || 0,
+            monthly: Number(settings.starter_monthly),
+            annual: Number(settings.starter_annual),
             max_branches: Number(settings.starter_max_branches) || DEFAULT_PRICING_CONFIG.starter.max_branches,
             max_employees: Number(settings.starter_max_employees) || DEFAULT_PRICING_CONFIG.starter.max_employees,
             features_ar: settings.starter_features_ar.split("\n").map((s) => s.trim()).filter(Boolean),
             features_en: DEFAULT_PRICING_CONFIG.starter.features_en,
           },
           pro: {
-            monthly: Number(settings.pro_monthly) || DEFAULT_PRICING_CONFIG.pro.monthly,
-            annual: Number(settings.pro_annual) || DEFAULT_PRICING_CONFIG.pro.annual,
+            monthly: Number(settings.pro_monthly),
+            annual: Number(settings.pro_annual),
             max_branches: Number(settings.pro_max_branches) || DEFAULT_PRICING_CONFIG.pro.max_branches,
             max_employees: Number(settings.pro_max_employees) || DEFAULT_PRICING_CONFIG.pro.max_employees,
             features_ar: settings.pro_features_ar.split("\n").map((s) => s.trim()).filter(Boolean),
             features_en: DEFAULT_PRICING_CONFIG.pro.features_en,
           },
           enterprise: {
-            monthly: Number(settings.enterprise_monthly) || DEFAULT_PRICING_CONFIG.enterprise.monthly,
-            annual: Number(settings.enterprise_annual) || DEFAULT_PRICING_CONFIG.enterprise.annual,
+            monthly: Number(settings.enterprise_monthly),
+            annual: Number(settings.enterprise_annual),
             max_branches: Number(settings.enterprise_max_branches) || DEFAULT_PRICING_CONFIG.enterprise.max_branches,
             max_employees: Number(settings.enterprise_max_employees) || DEFAULT_PRICING_CONFIG.enterprise.max_employees,
             features_ar: settings.enterprise_features_ar.split("\n").map((s) => s.trim()).filter(Boolean),
             features_en: DEFAULT_PRICING_CONFIG.enterprise.features_en,
           },
         },
-        updated_at: new Date().toISOString(),
       };
 
-      if (settings.id) {
-        const { error } = await supabase
-          .from("platform_settings")
-          .update(payload)
-          .eq("id", settings.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from("platform_settings").insert(payload);
-        if (error) throw error;
+      const res = await fetch("/api/hq/plans", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_platform_settings",
+          id: settings.id || undefined,
+          settings: payload,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "تعذر حفظ إعدادات المنصة والباقات.");
+      }
+
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("yawmi_platform_config_cache_v3");
       }
 
       if (notifyMaintenancePush) {
@@ -752,10 +779,12 @@ export default function SuperAdminHQPage() {
         setNotifyMaintenancePush(false);
       }
 
+      await loadPlatformSettings();
       setSettingsSuccess(true);
+      showHqToast(true, "تم حفظ إعدادات المنصة والباقات بنجاح ✓");
       setTimeout(() => setSettingsSuccess(false), 3000);
     } catch (err: any) {
-      alert("Error saving platform settings: " + (err.message || err));
+      showHqToast(false, err?.message || "فشل حفظ إعدادات المنصة والباقات.");
     } finally {
       setSavingSettings(false);
     }
@@ -897,6 +926,25 @@ export default function SuperAdminHQPage() {
           </div>
         ) : (
           <>
+            {hqToast && (
+              <div
+                className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 shadow-sm ${
+                  hqToast.ok
+                    ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300"
+                    : "bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300"
+                }`}
+              >
+                <span>{hqToast.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setHqToast(null)}
+                  className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {/* Title & Tab Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>

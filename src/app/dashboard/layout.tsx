@@ -8,7 +8,6 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { YawmiLogo } from "@/components/yawmi-logo";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { NotificationsBell } from "@/components/notifications-bell";
 import { NotificationBell } from "@/components/NotificationBell";
 import { AppSplashScreen } from "@/components/AppSplashScreen";
 import { ProductTour, TourStep } from "@/components/ProductTour";

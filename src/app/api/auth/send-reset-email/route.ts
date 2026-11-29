@@ -48,6 +48,26 @@ export async function POST(request: Request) {
       );
     }
 
+    // Strict tenant isolation: non-super_admin managers can only reset passwords for their own company's users
+    if (callerProfile.role !== "super_admin") {
+      if (!callerProfile.company_id) {
+        return NextResponse.json({ error: "غير مصرح لك بهذا الإجراء." }, { status: 403 });
+      }
+      const { data: targetProfile } = await supabaseAdmin
+        .from("profiles")
+        .select("id")
+        .eq("company_id", callerProfile.company_id)
+        .ilike("email", cleanEmail)
+        .maybeSingle();
+
+      if (!targetProfile) {
+        return NextResponse.json(
+          { error: "لا يمكنك إرسال رابط استعادة كلمة المرور لمستخدم خارج شركتك." },
+          { status: 403 }
+        );
+      }
+    }
+
     const envUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
     const originHeader = request.headers.get("origin")?.trim();
     const hostHeader = request.headers.get("x-forwarded-host") || request.headers.get("host");

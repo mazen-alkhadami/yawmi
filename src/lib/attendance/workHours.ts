@@ -113,3 +113,83 @@ export function formatMinutesAsHoursMins(totalMinutes: number, lang: "ar" | "en"
   if (m === 0) return lang === "ar" ? `${h} س` : `${h}h`;
   return lang === "ar" ? `${h} س ${m} د` : `${h}h ${m}m`;
 }
+
+export interface TimeBalanceSummary {
+  lateMinutes: number;
+  earlyLeaveMinutes: number;
+  totalNegativeMinutes: number;
+  approvedOvertimeMinutes: number;
+  netBalanceMinutes: number;
+}
+
+/**
+ * Computes the unified +/- time balance:
+ * - Negative (-): late check-in (past grace) + early check-out before shiftEndTime (Asia/Riyadh)
+ * - Positive (+): ONLY explicitly approved overtime_minutes (overtime_approved === true)
+ * - Net Balance: approvedOvertimeMinutes - (lateMinutes + earlyLeaveMinutes)
+ */
+export function calculateTimeBalance(
+  logs: Array<{
+    shift_date?: string | null;
+    status?: string | null;
+    check_in_at?: string | null;
+    check_out_at?: string | null;
+    late_minutes?: number | null;
+    overtime_minutes?: number | null;
+    overtime_approved?: boolean | null;
+  }>,
+  shiftEndTime?: string | null
+): TimeBalanceSummary {
+  let lateMinutes = 0;
+  let earlyLeaveMinutes = 0;
+  let approvedOvertimeMinutes = 0;
+
+  let endHH = "";
+  let endMM = "";
+  if (shiftEndTime) {
+    const parts = shiftEndTime.split(":");
+    if (parts.length >= 2) {
+      endHH = parts[0].padStart(2, "0");
+      endMM = parts[1].padStart(2, "0");
+    }
+  }
+
+  for (const log of logs) {
+    if (!log.shift_date || log.status === "absent") continue;
+
+    if (log.late_minutes && log.late_minutes > 0) {
+      lateMinutes += Math.round(log.late_minutes);
+    }
+
+    if (endHH && endMM && log.check_out_at && log.check_in_at) {
+      const shiftEndMs = new Date(`${log.shift_date}T${endHH}:${endMM}:00+03:00`).getTime();
+      const checkOutMs = new Date(log.check_out_at).getTime();
+      const checkInMs = new Date(log.check_in_at).getTime();
+      if (!Number.isNaN(shiftEndMs) && checkOutMs > checkInMs && checkOutMs < shiftEndMs) {
+        earlyLeaveMinutes += Math.round((shiftEndMs - checkOutMs) / 60000);
+      }
+    }
+
+    if (log.overtime_approved && log.overtime_minutes && log.overtime_minutes > 0) {
+      approvedOvertimeMinutes += Math.round(log.overtime_minutes);
+    }
+  }
+
+  const totalNegativeMinutes = lateMinutes + earlyLeaveMinutes;
+  const netBalanceMinutes = approvedOvertimeMinutes - totalNegativeMinutes;
+
+  return {
+    lateMinutes,
+    earlyLeaveMinutes,
+    totalNegativeMinutes,
+    approvedOvertimeMinutes,
+    netBalanceMinutes,
+  };
+}
+
+export function formatSignedMinutes(minutes: number, lang: "ar" | "en" = "ar"): string {
+  const rounded = Math.round(minutes);
+  if (rounded === 0) return lang === "ar" ? "0 د" : "0m";
+  const sign = rounded > 0 ? "+" : "-";
+  return `${sign}${formatMinutesAsHoursMins(Math.abs(rounded), lang)}`;
+}

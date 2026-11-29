@@ -6,7 +6,13 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { createClient } from "@/lib/supabase/client";
 import { getCachedData, setCachedData } from "@/lib/instantCache";
 import { WhatsAppSummaryModal, SummaryStatsBlock } from "@/components/WhatsAppSummaryModal";
-import { calculateWorkHoursAndOvertime, formatMinutesAsHoursMins } from "@/lib/attendance/workHours";
+import {
+  calculateWorkHoursAndOvertime,
+  calculateTimeBalance,
+  formatMinutesAsHoursMins,
+  formatSignedMinutes,
+} from "@/lib/attendance/workHours";
+import { getRiyadhDateString } from "@/lib/attendance/date";
 import {
   FileBarChart2,
   Calendar,
@@ -39,8 +45,10 @@ interface EmployeeReportRow {
   fullDays: number;
   absentDays: number;
   totalLateMinutes: number;
+  totalNegativeMinutes: number;
   graceUses: number;
   approvedOvertimeMinutes: number;
+  netBalanceMinutes: number;
   manualEditsCount: number;
 }
 
@@ -143,7 +151,7 @@ export default function MonthlyReportsPage() {
 
       let empQuery = supabase
         .from("profiles")
-        .select("id, full_name, job_title, branch_id, branch:branch_id(name), shift_template:shift_template_id(shift1_start)")
+        .select("id, full_name, job_title, branch_id, branch:branch_id(name), shift_template:shift_template_id(shift1_start, shift1_end, shift2_end, is_dual_shift)")
         .eq("company_id", company!.id)
         .in("role", ["employee", "branch_supervisor"]);
 
@@ -167,11 +175,9 @@ export default function MonthlyReportsPage() {
         attQuery = attQuery.eq("branch_id", selectedBranchId);
       }
 
-      // Safely auto-sync yesterday's absences when viewing past days
-      const nowLocal = new Date();
-      const yesterday = new Date(nowLocal);
-      yesterday.setDate(nowLocal.getDate() - 1);
-      const yesterdayStr = yesterday.toISOString().split("T")[0];
+      // Safely auto-sync yesterday's absences when viewing past days (Asia/Riyadh)
+      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const yesterdayStr = getRiyadhDateString(yesterday);
       const autoSyncKey = `yawmi_abs_synced_${company!.id}_${yesterdayStr}`;
       if (typeof window !== "undefined" && !sessionStorage.getItem(autoSyncKey)) {
         sessionStorage.setItem(autoSyncKey, "1");
@@ -226,9 +232,12 @@ export default function MonthlyReportsPage() {
           requiredDailyHours,
           emp.shift_template?.shift1_start
         );
-        const totalLate = empLogs.reduce((sum, l) => sum + (l.late_minutes || 0), 0);
+        const shiftEndStr =
+          emp.shift_template?.is_dual_shift && emp.shift_template?.shift2_end
+            ? emp.shift_template.shift2_end
+            : emp.shift_template?.shift1_end;
+        const balance = calculateTimeBalance(empLogs, shiftEndStr);
         const graceUses = empLogs.filter((l) => l.grace_used).length;
-        const approvedOt = workSummary.totalOvertimeMinutes;
         const manualEdits = empLogs.filter((l) => l.is_manual_edit).length;
 
         return {
@@ -239,9 +248,11 @@ export default function MonthlyReportsPage() {
           presentDays,
           fullDays: workSummary.fullDays,
           absentDays,
-          totalLateMinutes: totalLate,
+          totalLateMinutes: balance.lateMinutes,
+          totalNegativeMinutes: balance.totalNegativeMinutes,
           graceUses,
-          approvedOvertimeMinutes: approvedOt,
+          approvedOvertimeMinutes: balance.approvedOvertimeMinutes,
+          netBalanceMinutes: balance.netBalanceMinutes,
           manualEditsCount: manualEdits,
         };
       });
@@ -399,7 +410,7 @@ export default function MonthlyReportsPage() {
               setSyncingAbsences(true);
               setAbsenceSyncMsg(null);
               try {
-                const todayStr = new Date().toISOString().split("T")[0];
+                const todayStr = getRiyadhDateString();
                 const { data, error } = await supabase.rpc("mark_daily_absences", {
                   p_company_id: company.id,
                   p_target_date: todayStr,
@@ -716,9 +727,10 @@ export default function MonthlyReportsPage() {
                   <th className="p-3.5">الفرع</th>
                   <th className="p-3.5 text-center">{t("present_days")}</th>
                   <th className="p-3.5 text-center">{language === "ar" ? "دوام كامل" : "Full Days"}</th>
-                  <th className="p-3.5 text-center">{t("late_mins")}</th>
+                  <th className="p-3.5 text-center">{language === "ar" ? "تأخير / خروج مبكر (-)" : "Late / Early (-)"}</th>
                   <th className="p-3.5 text-center">{t("grace_uses")}</th>
-                  <th className="p-3.5 text-center">{t("approved_ot")}</th>
+                  <th className="p-3.5 text-center">{language === "ar" ? "إضافي معتمد (+)" : "Approved OT (+)"}</th>
+                  <th className="p-3.5 text-center">{language === "ar" ? "صافي الرصيد (+/-)" : "Net Balance (+/-)"}</th>
                   <th className="p-3.5 text-center">{t("manual_edits")}</th>
                 </tr>
               </thead>
@@ -740,9 +752,11 @@ export default function MonthlyReportsPage() {
                     <td className="p-3.5 text-center font-bold text-indigo-600 font-mono">
                       {row.fullDays ?? 0}
                     </td>
-                    <td className="p-3.5 text-center font-bold font-mono">
-                      {row.totalLateMinutes > 0 ? (
-                        <span className="text-amber-600">{row.totalLateMinutes} د</span>
+                    <td className="p-3.5 text-center font-bold font-mono" dir="ltr">
+                      {(row.totalNegativeMinutes ?? row.totalLateMinutes) > 0 ? (
+                        <span className="text-rose-600 dark:text-rose-400">
+                          -{formatMinutesAsHoursMins(row.totalNegativeMinutes ?? row.totalLateMinutes, language)}
+                        </span>
                       ) : (
                         <span className="text-slate-400">0</span>
                       )}
@@ -756,14 +770,34 @@ export default function MonthlyReportsPage() {
                         <span className="text-slate-400">0</span>
                       )}
                     </td>
-                    <td className="p-3.5 text-center font-mono">
+                    <td className="p-3.5 text-center font-mono" dir="ltr">
                       {row.approvedOvertimeMinutes > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-                          {formatMinutesAsHoursMins(row.approvedOvertimeMinutes, language)}
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          +{formatMinutesAsHoursMins(row.approvedOvertimeMinutes, language)}
                         </span>
                       ) : (
                         <span className="text-slate-400">0</span>
                       )}
+                    </td>
+                    <td className="p-3.5 text-center font-mono font-bold" dir="ltr">
+                      {(() => {
+                        const net =
+                          row.netBalanceMinutes ??
+                          row.approvedOvertimeMinutes - (row.totalNegativeMinutes ?? row.totalLateMinutes);
+                        return (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              net > 0
+                                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                : net < 0
+                                ? "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                                : "text-slate-400"
+                            }`}
+                          >
+                            {formatSignedMinutes(net, language)}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="p-3.5 text-center font-mono">
                       {row.manualEditsCount > 0 ? (
@@ -865,10 +899,9 @@ export default function MonthlyReportsPage() {
       )}
 
       {(() => {
-        const todayStr = new Date().toISOString().split("T")[0];
-        const weekAgo = new Date();
-        weekAgo.setDate(weekAgo.getDate() - 6);
-        const weekStartStr = weekAgo.toISOString().split("T")[0];
+        const todayStr = getRiyadhDateString();
+        const weekAgo = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000);
+        const weekStartStr = getRiyadhDateString(weekAgo);
         const empMap = new Map(employeesDataList.map((e: any) => [e.id, e.full_name]));
         const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
 

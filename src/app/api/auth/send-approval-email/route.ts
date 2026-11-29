@@ -39,29 +39,48 @@ export async function POST(request: Request) {
     let companyName = typeof body?.companyName === "string" ? body.companyName.trim() : "";
 
     const supabaseAdmin = createAdminClient();
-    if ((!targetEmail || !employeeName) && employeeId && supabaseAdmin) {
-      const { data: empProf } = await supabaseAdmin
-        .from("profiles")
-        .select("full_name, email, company_id")
-        .eq("id", employeeId)
-        .maybeSingle();
-      if (empProf?.full_name && !employeeName) employeeName = empProf.full_name;
-      if (empProf?.email && !targetEmail) targetEmail = empProf.email.trim().toLowerCase();
+    if (!supabaseAdmin) {
+      return NextResponse.json({ error: "مفتاح الخادم غير مهيأ." }, { status: 503 });
+    }
 
-      if (!targetEmail) {
-        const { data: authUserRes } = await supabaseAdmin.auth.admin.getUserById(employeeId);
-        if (authUserRes?.user?.email) {
-          targetEmail = authUserRes.user.email.trim().toLowerCase();
-        }
+    if (!employeeId) {
+      return NextResponse.json({ error: "معرّف الموظف مطلوب." }, { status: 400 });
+    }
+
+    const { data: empProf } = await supabaseAdmin
+      .from("profiles")
+      .select("full_name, email, company_id")
+      .eq("id", employeeId)
+      .maybeSingle();
+
+    if (!empProf) {
+      return NextResponse.json({ error: "الموظف غير موجود." }, { status: 404 });
+    }
+
+    // Strict tenant isolation
+    if (
+      callerProfile.role !== "super_admin" &&
+      empProf.company_id !== callerProfile.company_id
+    ) {
+      return NextResponse.json({ error: "غير مصرح لك بمراسلة موظف خارج شركتك." }, { status: 403 });
+    }
+
+    if (empProf.full_name && !employeeName) employeeName = empProf.full_name;
+    if (empProf.email && !targetEmail) targetEmail = empProf.email.trim().toLowerCase();
+
+    if (!targetEmail) {
+      const { data: authUserRes } = await supabaseAdmin.auth.admin.getUserById(employeeId);
+      if (authUserRes?.user?.email) {
+        targetEmail = authUserRes.user.email.trim().toLowerCase();
       }
-      if (!companyName && empProf?.company_id) {
-        const { data: comp } = await supabaseAdmin
-          .from("companies")
-          .select("name")
-          .eq("id", empProf.company_id)
-          .maybeSingle();
-        if (comp?.name) companyName = comp.name;
-      }
+    }
+    if (!companyName && empProf.company_id) {
+      const { data: comp } = await supabaseAdmin
+        .from("companies")
+        .select("name")
+        .eq("id", empProf.company_id)
+        .maybeSingle();
+      if (comp?.name) companyName = comp.name;
     }
 
     if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
