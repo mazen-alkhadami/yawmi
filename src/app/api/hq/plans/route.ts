@@ -59,12 +59,17 @@ export async function POST(request: Request) {
       const s = body?.settings || {};
       const incomingPricing = s.pricing_config || {};
 
-      // Fetch existing platform_settings row first so we safely merge with existing tiers
-      const { data: existingRow } = await admin
+      // Fetch existing canonical platform_settings row consistently
+      const { data: existingRow, error: fetchErr } = await admin
         .from("platform_settings")
         .select("id, pricing_config")
+        .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
+
+      if (fetchErr) {
+        return NextResponse.json({ error: fetchErr.message }, { status: 500 });
+      }
 
       const existingPricing = normalizePricingConfig(existingRow?.pricing_config);
 
@@ -170,14 +175,17 @@ export async function POST(request: Request) {
           .select("*")
           .single();
 
-        if (error) {
-          return NextResponse.json({ error: error.message }, { status: 500 });
+        if (error || !updated) {
+          return NextResponse.json(
+            { error: error?.message || "تعذر تحديث سجل إعدادات المنصة (لم يتم تعديل أي صف)." },
+            { status: 500 }
+          );
         }
         return NextResponse.json({
           ok: true,
           data: {
             ...updated,
-            pricing_config: normalizePricingConfig(updated?.pricing_config),
+            pricing_config: normalizePricingConfig(updated.pricing_config),
           },
         });
       } else {
@@ -187,14 +195,17 @@ export async function POST(request: Request) {
           .select("*")
           .single();
 
-        if (error) {
-          return NextResponse.json({ error: error.message }, { status: 500 });
+        if (error || !inserted) {
+          return NextResponse.json(
+            { error: error?.message || "تعذر إنشاء سجل إعدادات المنصة." },
+            { status: 500 }
+          );
         }
         return NextResponse.json({
           ok: true,
           data: {
             ...inserted,
-            pricing_config: normalizePricingConfig(inserted?.pricing_config),
+            pricing_config: normalizePricingConfig(inserted.pricing_config),
           },
         });
       }

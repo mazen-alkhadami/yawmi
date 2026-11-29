@@ -285,15 +285,17 @@ export default function MarketingLandingPage() {
       id: "starter",
       nameAr: "الباقة الأساسية",
       nameEn: "Starter Plan",
-      badgeAr: "مجانية للأبد",
-      badgeEn: "Free Forever",
-      priceMonthly: 0,
-      priceYearly: 0,
+      badgeAr: (pricingConfig?.starter?.monthly ?? 0) === 0 ? "مجانية للأبد" : "باقة البداية",
+      badgeEn: (pricingConfig?.starter?.monthly ?? 0) === 0 ? "Free Forever" : "Starter",
+      priceMonthly: pricingConfig?.starter?.monthly ?? 0,
+      priceYearly: pricingConfig?.starter?.annual ?? 0,
       descAr: "مثالية للمتاجر الناشئة والفرق الصغيرة لتجربة نظام الحضور بدون أي تكاليف.",
       descEn: "Perfect for startups and small boutique shops starting with smart attendance.",
       featuresAr: [
-        "فرع واحد رئيسي",
-        "حتى 5 موظفين",
+        pricingConfig?.starter?.max_branches === 1
+          ? "فرع واحد رئيسي"
+          : `حتى ${pricingConfig?.starter?.max_branches ?? 1} فروع تشغيلية`,
+        `حتى ${pricingConfig?.starter?.max_employees ?? 5} موظفين`,
         "كشك الباركود الحي المتجدد (60 ثانية)",
         "التحقق الجغرافي الذكي (GPS)",
         "تطبيق ويب PWA لجميع الهواتف",
@@ -301,8 +303,10 @@ export default function MarketingLandingPage() {
         "دعم فني عبر البريد الإلكتروني",
       ],
       featuresEn: [
-        "1 Branch",
-        "Up to 5 Employees",
+        pricingConfig?.starter?.max_branches === 1
+          ? "1 Branch"
+          : `Up to ${pricingConfig?.starter?.max_branches ?? 1} Branches`,
+        `Up to ${pricingConfig?.starter?.max_employees ?? 5} Employees`,
         "Dynamic 60s QR Kiosk",
         "Precision GPS Geofencing",
         "Mobile PWA for All Phones",
@@ -324,8 +328,8 @@ export default function MarketingLandingPage() {
       descAr: "الخيار الأمثل للشركات والمؤسسات المتوسطة التي تدير عدة فروع ومجموعات عمل.",
       descEn: "The premier solution for growing companies managing multi-branch operations.",
       featuresAr: [
-        "حتى 5 فروع تشغيلية",
-        "حتى 50 موظفاً",
+        `حتى ${pricingConfig?.pro?.max_branches ?? 5} فروع تشغيلية`,
+        `حتى ${pricingConfig?.pro?.max_employees ?? 50} موظفاً`,
         "جميع ميزات الباقة الأساسية",
         "نظام الورديات المتعددة ودقائق السماح",
         "بوابة مستقلة لمشرفي الفروع",
@@ -334,8 +338,8 @@ export default function MarketingLandingPage() {
         "دعم فني سريع وأولوية عالية",
       ],
       featuresEn: [
-        "Up to 5 Branches",
-        "Up to 50 Employees",
+        `Up to ${pricingConfig?.pro?.max_branches ?? 5} Branches`,
+        `Up to ${pricingConfig?.pro?.max_employees ?? 50} Employees`,
         "Everything in Starter Plan",
         "Flexible Shifts & Weekly Grace",
         "Dedicated Branch Supervisor Portal",
@@ -358,8 +362,12 @@ export default function MarketingLandingPage() {
       descAr: "حل مؤسسي شامل لسلاسل المتاجر، المصانع، والشركات ذات الفروع الواسعة.",
       descEn: "End-to-end corporate solution for retail chains, factories, and nationwide enterprises.",
       featuresAr: [
-        "فروع تشغيلية غير محدودة",
-        "سعة موظفين مفتوحة (حتى 999+)",
+        (pricingConfig?.enterprise?.max_branches ?? 99) >= 99
+          ? "فروع تشغيلية غير محدودة"
+          : `حتى ${pricingConfig?.enterprise?.max_branches} فروع تشغيلية`,
+        (pricingConfig?.enterprise?.max_employees ?? 999) >= 999
+          ? "سعة موظفين مفتوحة (حتى 999+)"
+          : `حتى ${pricingConfig?.enterprise?.max_employees} موظفاً`,
         "جميع ميزات باقة Pro",
         "ميزة إغلاق وقفل الشهور المالي",
         "تخصيص الهوية والشعار المؤسسي",
@@ -368,8 +376,12 @@ export default function MarketingLandingPage() {
         "استشارات تهيئة وتدريب الفريق",
       ],
       featuresEn: [
-        "Unlimited Operating Branches",
-        "Unlimited Staff (up to 999+)",
+        (pricingConfig?.enterprise?.max_branches ?? 99) >= 99
+          ? "Unlimited Operating Branches"
+          : `Up to ${pricingConfig?.enterprise?.max_branches} Operating Branches`,
+        (pricingConfig?.enterprise?.max_employees ?? 999) >= 999
+          ? "Unlimited Staff (up to 999+)"
+          : `Up to ${pricingConfig?.enterprise?.max_employees} Staff`,
         "Everything in Pro Plan",
         "Month-End Closing & Audit Lock",
         "Custom Corporate Branding",

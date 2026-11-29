@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
 import {
   PlanTierConfig,
   PricingConfig,
@@ -74,16 +73,18 @@ export function usePlatformContact(): PlatformContactInfo {
 
     const fetchConfig = async () => {
       try {
-        const supabase = createClient();
-        const { data } = await supabase
-          .from("platform_settings")
-          .select(
-            "support_whatsapp, support_email, maintenance_mode, maintenance_message, global_announcement_active, global_announcement_title, global_announcement_body, global_announcement_severity, pricing_config"
-          )
-          .limit(1)
-          .maybeSingle();
+        const res = await fetch("/api/platform-config", {
+          cache: "no-store",
+          headers: { "Cache-Control": "no-cache" },
+        });
+        const json = await res.json().catch(() => ({}));
+        const data = json?.data;
 
-        if (!active || !data) return;
+        if (!active || !res.ok || !data) {
+          if (active) setInfo((prev) => ({ ...prev, loaded: true }));
+          return;
+        }
+
         const cleanWa = (data.support_whatsapp || "").replace(/[^\d]/g, "");
         const next: PlatformContactInfo = {
           whatsappUrl: cleanWa ? `https://wa.me/${cleanWa}` : "",

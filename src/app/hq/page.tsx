@@ -468,6 +468,7 @@ export default function SuperAdminHQPage() {
       const { data } = await supabase
         .from("platform_settings")
         .select("*")
+        .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
 
@@ -783,6 +784,32 @@ export default function SuperAdminHQPage() {
         const savedRow = data.data;
         const savedBank = savedRow.bank_transfer_details || {};
         const savedPricing = normalizePricingConfig(savedRow.pricing_config);
+        if (typeof window !== "undefined") {
+          const cleanWa = (savedRow.support_whatsapp || "").replace(/[^\d]/g, "");
+          localStorage.setItem(
+            "yawmi_platform_config_cache_v3",
+            JSON.stringify({
+              whatsappUrl: cleanWa ? `https://wa.me/${cleanWa}` : "",
+              supportEmail: (savedRow.support_email || "").trim(),
+              maintenanceMode: Boolean(savedRow.maintenance_mode),
+              maintenanceMessage:
+                (savedRow.maintenance_message || "").trim() ||
+                "نجري تحديثاً سريعاً لتحسين الأداء، نعود خلال دقائق.",
+              globalAnnouncement: {
+                active: Boolean(savedRow.global_announcement_active),
+                title: (savedRow.global_announcement_title || "").trim(),
+                body: (savedRow.global_announcement_body || "").trim(),
+                severity:
+                  savedRow.global_announcement_severity === "warning" ||
+                  savedRow.global_announcement_severity === "urgent"
+                    ? savedRow.global_announcement_severity
+                    : "info",
+              },
+              pricingConfig: savedPricing,
+              loaded: true,
+            })
+          );
+        }
         setSettings((prev) => ({
           ...prev,
           id: savedRow.id ?? prev.id,

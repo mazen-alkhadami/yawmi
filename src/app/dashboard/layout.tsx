@@ -174,7 +174,8 @@ export default function DashboardLayout({
         supabase
           .from("platform_settings")
           .select("support_whatsapp, support_email, bank_transfer_details, pricing_config")
-          .eq("id", 1)
+          .order("updated_at", { ascending: false })
+          .limit(1)
           .maybeSingle(),
       ]);
 

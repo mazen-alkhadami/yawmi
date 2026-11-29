@@ -20,3 +20,4 @@ END $$;
 
 -- Ensure platform_settings is read-only for non-super_admin client roles
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.platform_settings FROM anon;
+GRANT SELECT ON TABLE public.platform_settings TO anon, authenticated;

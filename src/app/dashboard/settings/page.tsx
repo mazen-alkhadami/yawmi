@@ -685,79 +685,105 @@ export default function CompanySettingsPage() {
           </div>
 
           {/* Pricing Comparison Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* Starter */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3">
-              <span className="text-xs font-bold text-slate-400 block uppercase">Starter</span>
-              <div className="text-2xl font-black">مجاناً</div>
-              <p className="text-xs text-slate-500">للشركات الناشئة والمتاجر الفردية</p>
-              <ul className="text-xs space-y-2 pt-2 border-t border-slate-100 dark:border-slate-700">
-                <li className="flex items-center gap-1.5 font-bold">
-                  <Check className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>فرع واحد فقط (1 Branch)</span>
-                </li>
-                <li className="flex items-center gap-1.5 font-bold">
-                  <Check className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>حتى 5 موظفين</span>
-                </li>
-                <li className="flex items-center gap-1.5 text-slate-400">
-                  <Check className="w-3.5 h-3.5" />
-                  <span>حضور GPS وبوابة المشرف</span>
-                </li>
-              </ul>
-            </div>
+          {(() => {
+            const cfg = normalizePricingConfig((platformSettings as any)?.pricing_config);
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* Starter */}
+                <div className="p-5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3">
+                  <span className="text-xs font-bold text-slate-400 block uppercase">Starter</span>
+                  <div className="text-2xl font-black">
+                    {cfg.starter.monthly === 0 ? (
+                      "مجاناً"
+                    ) : (
+                      <>
+                        {cfg.starter.monthly}{" "}
+                        <span className="text-xs font-normal text-slate-400">ريال / شهرياً</span>
+                      </>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500">للشركات الناشئة والمتاجر الفردية</p>
+                  <ul className="text-xs space-y-2 pt-2 border-t border-slate-100 dark:border-slate-700">
+                    <li className="flex items-center gap-1.5 font-bold">
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>
+                        {cfg.starter.max_branches === 1
+                          ? "فرع واحد فقط (1 Branch)"
+                          : `حتى ${cfg.starter.max_branches} فروع`}
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-1.5 font-bold">
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>حتى {cfg.starter.max_employees} موظفين</span>
+                    </li>
+                    <li className="flex items-center gap-1.5 text-slate-400">
+                      <Check className="w-3.5 h-3.5" />
+                      <span>حضور GPS وبوابة المشرف</span>
+                    </li>
+                  </ul>
+                </div>
 
-            {/* Pro */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-slate-800 border-2 border-indigo-600 shadow-md relative space-y-3">
-              <span className="absolute top-3 end-3 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                الأكثر طلباً
-              </span>
-              <span className="text-xs font-bold text-indigo-600 block uppercase">Pro</span>
-              <div className="text-2xl font-black">
-                {normalizePricingConfig((platformSettings as any)?.pricing_config).pro.monthly}{" "}
-                <span className="text-xs font-normal text-slate-400">ريال / شهرياً</span>
-              </div>
-              <p className="text-xs text-slate-500">للشركات المتوسطة والمتوسعة</p>
-              <ul className="text-xs space-y-2 pt-2 border-t border-slate-100 dark:border-slate-700">
-                <li className="flex items-center gap-1.5 font-bold text-indigo-600">
-                  <Check className="w-3.5 h-3.5" />
-                  <span>حتى 5 فروع معتمدة</span>
-                </li>
-                <li className="flex items-center gap-1.5 font-bold text-indigo-600">
-                  <Check className="w-3.5 h-3.5" />
-                  <span>حتى 50 موظفاً</span>
-                </li>
-                <li className="flex items-center gap-1.5 font-bold">
-                  <Check className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>تصدير تقارير Excel و PDF</span>
-                </li>
-              </ul>
-            </div>
+                {/* Pro */}
+                <div className="p-5 rounded-2xl bg-white dark:bg-slate-800 border-2 border-indigo-600 shadow-md relative space-y-3">
+                  <span className="absolute top-3 end-3 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                    الأكثر طلباً
+                  </span>
+                  <span className="text-xs font-bold text-indigo-600 block uppercase">Pro</span>
+                  <div className="text-2xl font-black">
+                    {cfg.pro.monthly}{" "}
+                    <span className="text-xs font-normal text-slate-400">ريال / شهرياً</span>
+                  </div>
+                  <p className="text-xs text-slate-500">للشركات المتوسطة والمتوسعة</p>
+                  <ul className="text-xs space-y-2 pt-2 border-t border-slate-100 dark:border-slate-700">
+                    <li className="flex items-center gap-1.5 font-bold text-indigo-600">
+                      <Check className="w-3.5 h-3.5" />
+                      <span>حتى {cfg.pro.max_branches} فروع معتمدة</span>
+                    </li>
+                    <li className="flex items-center gap-1.5 font-bold text-indigo-600">
+                      <Check className="w-3.5 h-3.5" />
+                      <span>حتى {cfg.pro.max_employees} موظفاً</span>
+                    </li>
+                    <li className="flex items-center gap-1.5 font-bold">
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>تصدير تقارير Excel و PDF</span>
+                    </li>
+                  </ul>
+                </div>
 
-            {/* Business */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3">
-              <span className="text-xs font-bold text-purple-600 block uppercase">Business</span>
-              <div className="text-2xl font-black">
-                {normalizePricingConfig((platformSettings as any)?.pricing_config).enterprise.monthly}{" "}
-                <span className="text-xs font-normal text-slate-400">ريال / شهرياً</span>
+                {/* Business */}
+                <div className="p-5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3">
+                  <span className="text-xs font-bold text-purple-600 block uppercase">Business</span>
+                  <div className="text-2xl font-black">
+                    {cfg.enterprise.monthly}{" "}
+                    <span className="text-xs font-normal text-slate-400">ريال / شهرياً</span>
+                  </div>
+                  <p className="text-xs text-slate-500">للمؤسسات والشركات الكبيرة</p>
+                  <ul className="text-xs space-y-2 pt-2 border-t border-slate-100 dark:border-slate-700">
+                    <li className="flex items-center gap-1.5 font-bold text-purple-600">
+                      <Check className="w-3.5 h-3.5" />
+                      <span>
+                        {cfg.enterprise.max_branches >= 99
+                          ? "فروع غير محدودة (Unlimited)"
+                          : `حتى ${cfg.enterprise.max_branches} فروع`}
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-1.5 font-bold text-purple-600">
+                      <Check className="w-3.5 h-3.5" />
+                      <span>
+                        {cfg.enterprise.max_employees >= 999
+                          ? "موظفون غير محدودين (Unlimited)"
+                          : `حتى ${cfg.enterprise.max_employees} موظفاً`}
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-1.5 font-bold">
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>دعم فني وأولوية قصوى</span>
+                    </li>
+                  </ul>
+                </div>
               </div>
-              <p className="text-xs text-slate-500">للمؤسسات والشركات الكبيرة</p>
-              <ul className="text-xs space-y-2 pt-2 border-t border-slate-100 dark:border-slate-700">
-                <li className="flex items-center gap-1.5 font-bold text-purple-600">
-                  <Check className="w-3.5 h-3.5" />
-                  <span>فروع غير محدودة (Unlimited)</span>
-                </li>
-                <li className="flex items-center gap-1.5 font-bold text-purple-600">
-                  <Check className="w-3.5 h-3.5" />
-                  <span>موظفون غير محدودين (Unlimited)</span>
-                </li>
-                <li className="flex items-center gap-1.5 font-bold">
-                  <Check className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>دعم فني وأولوية قصوى</span>
-                </li>
-              </ul>
-            </div>
-          </div>
+            );
+          })()}
 
           {/* Dynamic Contact Upgrade Banner (WhatsApp / Email) */}
           {(platformSettings?.support_whatsapp?.trim() || platformSettings?.support_email?.trim()) && (
