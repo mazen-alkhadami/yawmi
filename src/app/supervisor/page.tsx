@@ -89,7 +89,7 @@ interface RequestRecord {
   company_id: string;
   branch_id: string | null;
   employee_id: string;
-  type: "manual_edit" | "leave" | "permission" | "shift_change" | "device_reset";
+  type: "manual_edit" | "leave" | "permission" | "shift_change" | "device_reset" | "overtime";
   direction: "outgoing";
   status: "pending" | "approved" | "rejected";
   payload: any;
@@ -536,6 +536,43 @@ export default function BranchSupervisorPage() {
               edited_by: profile.id,
               status: "present",
             });
+          }
+        } else if (selectedRequest.type === "overtime") {
+          const payload = selectedRequest.payload || {};
+          const otDate = payload.date || getRiyadhDateString();
+          const otMinutes = Math.max(0, Math.round(Number(payload.overtime_minutes) || 0));
+
+          if (otMinutes > 0) {
+            const { data: existingLog } = await supabase
+              .from("attendance_logs")
+              .select("id, overtime_minutes, overtime_approved")
+              .eq("employee_id", selectedRequest.employee_id)
+              .eq("shift_date", otDate)
+              .maybeSingle();
+
+            if (existingLog) {
+              const baseOt = existingLog.overtime_approved ? existingLog.overtime_minutes || 0 : 0;
+              await supabase
+                .from("attendance_logs")
+                .update({
+                  overtime_minutes: baseOt + otMinutes,
+                  overtime_approved: true,
+                })
+                .eq("id", existingLog.id);
+            } else {
+              await supabase.from("attendance_logs").insert({
+                company_id: profile.company_id,
+                branch_id: selectedRequest.branch_id,
+                employee_id: selectedRequest.employee_id,
+                shift_date: otDate,
+                status: "present",
+                overtime_minutes: otMinutes,
+                overtime_approved: true,
+                is_manual_edit: true,
+                edit_reason: payload.reason || "عمل إضافي معتمد",
+                edited_by: profile.id,
+              });
+            }
           }
         }
       }
@@ -1149,6 +1186,7 @@ export default function BranchSupervisorPage() {
                               {req.type === "manual_edit" && t("req_type_manual_edit")}
                               {req.type === "shift_change" && t("req_type_shift_change")}
                               {req.type === "device_reset" && t("req_type_device_reset")}
+                              {req.type === "overtime" && "طلب عمل إضافي (أوفر تايم)"}
                             </span>
                             <span className="text-[11px] text-slate-400 font-mono">
                               {new Date(req.created_at).toLocaleDateString()}
@@ -1191,6 +1229,12 @@ export default function BranchSupervisorPage() {
                             {req.type === "device_reset" && (
                               <p>
                                 <strong>السبب:</strong> تغيير الهاتف الذكي / إعادة ربط الجهاز
+                              </p>
+                            )}
+                            {req.type === "overtime" && (
+                              <p>
+                                <strong>التاريخ:</strong> {req.payload?.date} &bull; <strong>المدة المطلوبة:</strong>{" "}
+                                {req.payload?.overtime_minutes || 0} دقيقة
                               </p>
                             )}
                             {req.payload?.reason && (

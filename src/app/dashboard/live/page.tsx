@@ -5,7 +5,7 @@ import { CompanyDashboardContext } from "../layout";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { createClient } from "@/lib/supabase/client";
 import { getCachedData, setCachedData } from "@/lib/instantCache";
-import { getRiyadhDateString } from "@/lib/attendance/date";
+import { getRiyadhDateString, getRiyadhTimeParts, parseTimeToMinutes } from "@/lib/attendance/date";
 import {
   Activity,
   MapPin,
@@ -28,7 +28,7 @@ interface LiveEmployeeRow {
   checkOutAt: string | null;
   lateMinutes: number;
   graceUsed: boolean;
-  status: "on_time" | "grace" | "late" | "absent";
+  status: "early" | "on_time" | "grace" | "late" | "absent";
 }
 
 export default function LiveAttendancePage() {
@@ -41,9 +41,10 @@ export default function LiveAttendancePage() {
   const [branches, setBranches] = useState<Array<{ id: string; name: string }>>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [todayLogs, setTodayLogs] = useState<any[]>([]);
+  const [shifts, setShifts] = useState<Array<{ id: string; shift1_start: string | null }>>([]);
 
   const [branchFilter, setBranchFilter] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<"all" | "on_time" | "grace" | "late" | "absent">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "early" | "on_time" | "grace" | "late" | "absent">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [lastUpdated, setLastUpdated] = useState<string>("");
 
@@ -64,7 +65,7 @@ export default function LiveAttendancePage() {
 
     try {
       const todayStr = getRiyadhDateString();
-      const [brRes, empRes, logRes] = await Promise.all([
+      const [brRes, empRes, logRes, shiftRes] = await Promise.all([
         supabase
           .from("branches")
           .select("id, name")
@@ -73,7 +74,7 @@ export default function LiveAttendancePage() {
           .order("name", { ascending: true }),
         supabase
           .from("profiles")
-          .select("id, full_name, job_title, branch_id, status")
+          .select("id, full_name, job_title, branch_id, shift_template_id, status")
           .eq("company_id", company.id)
           .in("role", ["employee", "branch_supervisor"])
           .eq("status", "active")
@@ -84,15 +85,21 @@ export default function LiveAttendancePage() {
           .eq("company_id", company.id)
           .eq("shift_date", todayStr)
           .order("created_at", { ascending: false }),
+        supabase
+          .from("shift_templates")
+          .select("id, shift1_start")
+          .eq("company_id", company.id),
       ]);
 
       const nextBranches = brRes.data || [];
       const nextEmployees = empRes.data || [];
       const nextLogs = logRes.data || [];
+      const nextShifts = shiftRes.data || [];
 
       setBranches(nextBranches);
       setEmployees(nextEmployees);
       setTodayLogs(nextLogs);
+      setShifts(nextShifts);
       setLastUpdated(new Date().toLocaleTimeString(language === "ar" ? "ar-SA" : "en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
       setCachedData(cacheKey, {
         branches: nextBranches,
@@ -133,6 +140,7 @@ export default function LiveAttendancePage() {
   }, [company?.id]);
 
   const branchMap = new Map(branches.map((b) => [b.id, b.name]));
+  const shiftStartMap = new Map(shifts.map((s) => [s.id, s.shift1_start]));
 
   const rows: LiveEmployeeRow[] = employees.map((emp) => {
     const log = todayLogs.find((l) => l.employee_id === emp.id);
@@ -140,7 +148,17 @@ export default function LiveAttendancePage() {
     if (log?.check_in_at) {
       if ((log.late_minutes || 0) > 0) status = "late";
       else if (log.grace_used) status = "grace";
-      else status = "on_time";
+      else {
+        const shiftStartMins = parseTimeToMinutes(
+          emp.shift_template_id ? shiftStartMap.get(emp.shift_template_id) : null
+        );
+        const checkInRiyadhMins = getRiyadhTimeParts(new Date(log.check_in_at)).totalMinutes;
+        if (shiftStartMins !== null && checkInRiyadhMins < shiftStartMins) {
+          status = "early";
+        } else {
+          status = "on_time";
+        }
+      }
     }
 
     return {
@@ -322,6 +340,7 @@ export default function LiveAttendancePage() {
           className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
           <option value="all">{language === "ar" ? "جميع الحالات" : "All Statuses"}</option>
+          <option value="early">{language === "ar" ? "حاضر مبكراً" : "Early Check-in"}</option>
           <option value="on_time">{language === "ar" ? "حاضر بالموعد" : "On Time"}</option>
           <option value="grace">{language === "ar" ? "فترة سماح" : "Grace Period"}</option>
           <option value="late">{language === "ar" ? "متأخر" : "Late"}</option>
@@ -384,6 +403,11 @@ export default function LiveAttendancePage() {
                         : "--:--"}
                     </td>
                     <td className="py-3 px-4">
+                      {row.status === "early" && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                          {language === "ar" ? "حاضر مبكراً" : "Early Check-in"}
+                        </span>
+                      )}
                       {row.status === "on_time" && (
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                           {language === "ar" ? "حاضر بالموعد" : "On Time"}

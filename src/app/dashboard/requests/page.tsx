@@ -35,7 +35,7 @@ interface RequestRecord {
   company_id: string;
   branch_id: string | null;
   employee_id: string;
-  type: "manual_edit" | "leave" | "permission" | "shift_change" | "device_reset" | "salary_confirmation";
+  type: "manual_edit" | "leave" | "permission" | "shift_change" | "device_reset" | "salary_confirmation" | "overtime";
   direction: "outgoing" | "incoming";
   status: "pending" | "approved" | "rejected" | "confirmed";
   payload: any;
@@ -315,6 +315,48 @@ export default function RequestsCenterPage() {
           .eq("company_id", company.id);
       }
 
+      // 2c. Auto-Action on overtime Approval: credit approved overtime_minutes to attendance_logs
+      if (isApproved && selectedRequest.type === "overtime") {
+        const payload = selectedRequest.payload || {};
+        const otDate = payload.date;
+        const otMinutes = Math.max(0, Math.round(Number(payload.overtime_minutes) || 0));
+
+        if (otDate && otMinutes > 0) {
+          const { data: existingLog } = await supabase
+            .from("attendance_logs")
+            .select("id, overtime_minutes, overtime_approved")
+            .eq("employee_id", selectedRequest.employee_id)
+            .eq("shift_date", otDate)
+            .maybeSingle();
+
+          if (existingLog) {
+            const baseOt = existingLog.overtime_approved ? existingLog.overtime_minutes || 0 : 0;
+            await supabase
+              .from("attendance_logs")
+              .update({
+                overtime_minutes: baseOt + otMinutes,
+                overtime_approved: true,
+              })
+              .eq("id", existingLog.id);
+          } else {
+            await supabase.from("attendance_logs").insert([
+              {
+                company_id: company.id,
+                branch_id: selectedRequest.branch_id || null,
+                employee_id: selectedRequest.employee_id,
+                shift_date: otDate,
+                status: "present",
+                overtime_minutes: otMinutes,
+                overtime_approved: true,
+                is_manual_edit: true,
+                edit_reason: payload.reason || "عمل إضافي معتمد",
+                edited_by: managerProfile.id,
+              },
+            ]);
+          }
+        }
+      }
+
       // 3. Update the request status
       const { error: reqUpdateErr } = await supabase
         .from("requests")
@@ -455,6 +497,8 @@ export default function RequestsCenterPage() {
         return t("req_type_device_reset");
       case "salary_confirmation":
         return t("req_type_salary_confirmation");
+      case "overtime":
+        return "طلب عمل إضافي (أوفر تايم)";
       default:
         return type;
     }
@@ -676,6 +720,12 @@ export default function RequestsCenterPage() {
                       {req.type === "device_reset" && (
                         <p className="text-amber-600 dark:text-amber-400 font-semibold">
                           طلب فك ربط الجهاز المسجل للسماح بالدخول من هاتف جديد.
+                        </p>
+                      )}
+                      {req.type === "overtime" && (
+                        <p>
+                          <strong>التاريخ:</strong> {req.payload?.date} &bull; <strong>المدة المطلوبة:</strong>{" "}
+                          {req.payload?.overtime_minutes || 0} دقيقة
                         </p>
                       )}
                       {req.payload?.reason && (

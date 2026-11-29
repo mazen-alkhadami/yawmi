@@ -11,7 +11,8 @@ export interface TriggerPushEventInput {
     | "onboarding_completed"
     | "upgrade_requested"
     | "hq_broadcast"
-    | "maintenance_toggled";
+    | "maintenance_toggled"
+    | "login_security_alert";
   title: string;
   body: string;
   url?: string;

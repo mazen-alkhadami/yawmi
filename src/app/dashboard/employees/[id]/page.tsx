@@ -155,12 +155,12 @@ export default function EmployeeHRPage() {
       const [empRes, attRes, historyRes] = await Promise.all([
         supabase
           .from("profiles")
-          .select("*, branch:branch_id(id, name), shift_template:shift_template_id(id, name)")
+          .select("*, branch:branch_id(id, name), shift_template:shift_template_id(id, name, shift1_start)")
           .eq("id", employeeId)
           .maybeSingle(),
         supabase
           .from("attendance_logs")
-          .select("id, shift_date, check_in_at, check_out_at, status, late_minutes, overtime_minutes, grace_used")
+          .select("id, shift_date, check_in_at, check_out_at, status, late_minutes, overtime_minutes, overtime_approved, grace_used")
           .eq("employee_id", employeeId)
           .order("shift_date", { ascending: false }),
         supabase
@@ -191,15 +191,15 @@ export default function EmployeeHRPage() {
         const presentOnly = attRes.data.filter((l: any) => l.status !== "absent");
         const workSummary = calculateWorkHoursAndOvertime(
           attRes.data,
-          Number(company?.daily_required_hours || 8)
+          Number(company?.daily_required_hours || 8),
+          empData.shift_template?.shift1_start
         );
         const totalLate = presentOnly.reduce((acc, log) => acc + (log.late_minutes || 0), 0);
-        const recordedOt = presentOnly.reduce((acc, log) => acc + (log.overtime_minutes || 0), 0);
         const totalGrace = presentOnly.filter((log) => log.grace_used).length;
         nextSummary = {
           totalPresent: new Set(presentOnly.map((l: any) => l.shift_date)).size || presentOnly.length,
           totalLateMinutes: totalLate,
-          totalOvertimeMinutes: Math.max(workSummary.totalOvertimeMinutes, recordedOt),
+          totalOvertimeMinutes: workSummary.totalOvertimeMinutes,
           gracePeriodsUsed: totalGrace,
         };
         setSummary(nextSummary);
@@ -819,7 +819,8 @@ export default function EmployeeHRPage() {
         );
         const workSummary = calculateWorkHoursAndOvertime(
           monthLogs,
-          Number(company?.daily_required_hours || 8)
+          Number(company?.daily_required_hours || 8),
+          (employee as any).shift_template?.shift1_start
         );
         const presentDays = new Set(
           monthLogs.filter((l: any) => l.status !== "absent" && l.check_in_at).map((l: any) => l.shift_date)

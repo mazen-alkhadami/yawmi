@@ -10,6 +10,8 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { mapErrorMessage } from "@/lib/utils/error-mapping";
 import { clearUserCache } from "@/lib/instantCache";
+import { getOrCreateDeviceId } from "@/lib/attendance/device";
+import { triggerPushEvent } from "@/lib/push/triggerClient";
 import {
   Mail,
   Lock,
@@ -34,6 +36,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [deviceBlocked, setDeviceBlocked] = useState(false);
 
   // Inline Setup State (for accounts without initial profile/metadata)
   const [needsSetup, setNeedsSetup] = useState(false);
@@ -126,7 +129,7 @@ export default function LoginPage() {
       // 2. Fetch user profile from public.profiles cleanly
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
-        .select("id, role, status, company_id")
+        .select("id, role, status, company_id, device_id")
         .eq("id", user.id)
         .maybeSingle();
 
@@ -213,6 +216,47 @@ export default function LoginPage() {
         }
       }
 
+      // 4b. Strict Device Binding Enforcement for Employees
+      if (profile.role === "employee") {
+        const currentDeviceId = getOrCreateDeviceId();
+        if (!profile.device_id && currentDeviceId) {
+          await supabase
+            .from("profiles")
+            .update({ device_id: currentDeviceId })
+            .eq("id", user.id);
+        } else if (profile.device_id && profile.device_id !== currentDeviceId) {
+          await supabase.auth.signOut();
+          clearUserCache();
+          setDeviceBlocked(true);
+          setLoading(false);
+          return;
+        }
+      }
+
+      // 4c. Send Security Login Push Alert to user's subscribed devices
+      const loginTime = new Intl.DateTimeFormat("ar-SA", {
+        timeZone: "Asia/Riyadh",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(new Date());
+      const uaShort =
+        typeof navigator !== "undefined" && navigator.userAgent.includes("Mobile")
+          ? "هاتف محمول"
+          : "متصفح ويب";
+      triggerPushEvent({
+        event: "login_security_alert",
+        title: "تنبيه أمني",
+        body: `تنبيه أمني: تم تسجيل الدخول إلى حسابك الآن (${loginTime} - ${uaShort})`,
+        url:
+          profile.role === "employee"
+            ? "/app"
+            : profile.role === "branch_supervisor"
+            ? "/supervisor"
+            : profile.role === "super_admin"
+            ? "/hq"
+            : "/dashboard",
+      });
+
       // 5. Redirect cleanly based on profile.role
       routeByRole(profile.role);
     } catch (err: any) {
@@ -247,6 +291,38 @@ export default function LoginPage() {
       setSetupLoading(false);
     }
   };
+
+  if (deviceBlocked) {
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-6 font-cairo"
+        dir="rtl"
+      >
+        <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900 shadow-2xl p-8 text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+            <Lock className="w-8 h-8" />
+          </div>
+          <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
+            تم حظر الدخول من هذا الجهاز
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-semibold">
+            هذا الحساب مرتبط بجهاز آخر. يرجى التواصل مع المدير لفك ارتباط الجهاز السابق.
+          </p>
+          <button
+            type="button"
+            onClick={async () => {
+              await supabase.auth.signOut();
+              clearUserCache();
+              setDeviceBlocked(false);
+            }}
+            className="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition shadow-sm"
+          >
+            تسجيل الخروج والعودة
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col justify-between bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 selection:bg-indigo-500 selection:text-white">

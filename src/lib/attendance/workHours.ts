@@ -13,9 +13,32 @@ export interface AggregatedWorkHours {
 }
 
 /**
+ * Clamps an ISO check-in timestamp to the shift start time on `shiftDate` (Asia/Riyadh UTC+3)
+ * so early arrival minutes before `shiftStartTime` are never counted as regular worked minutes.
+ */
+function getEffectiveStartMs(
+  shiftDate: string,
+  checkInIso: string,
+  shiftStartTime?: string | null
+): number {
+  const checkInMs = new Date(checkInIso).getTime();
+  if (!shiftStartTime) return checkInMs;
+
+  const parts = shiftStartTime.split(":");
+  if (parts.length < 2) return checkInMs;
+  const hh = parts[0].padStart(2, "0");
+  const mm = parts[1].padStart(2, "0");
+  const shiftStartMs = new Date(`${shiftDate}T${hh}:${mm}:00+03:00`).getTime();
+  if (Number.isNaN(shiftStartMs)) return checkInMs;
+
+  return Math.max(checkInMs, shiftStartMs);
+}
+
+/**
  * Aggregates worked minutes per shift_date across single or split shifts.
- * A day counts as a Full Shift / Full Day when total worked minutes >= requiredHours * 60.
- * Minutes beyond requiredHours * 60 (or recorded overtime_minutes when check_out_at is absent) count as Overtime.
+ * - Early check-in minutes before `shiftStartTime` are clamped and never counted.
+ * - Overtime is NEVER awarded automatically from worked hours; only explicitly
+ *   approved overtime (`overtime_approved === true`) is counted.
  */
 export function calculateWorkHoursAndOvertime(
   logs: Array<{
@@ -25,27 +48,36 @@ export function calculateWorkHoursAndOvertime(
     check_out_at?: string | null;
     overtime_minutes?: number | null;
     overtime_approved?: boolean | null;
+    shift_start_time?: string | null;
   }>,
-  requiredDailyHours: number = 8
+  requiredDailyHours: number = 8,
+  defaultShiftStartTime?: string | null
 ): AggregatedWorkHours {
   const requiredMins = Math.max(1, Math.round((Number(requiredDailyHours) || 8) * 60));
-  const grouped: Record<string, { worked: number; fallbackOt: number; hasPresence: boolean }> = {};
+  const grouped: Record<string, { worked: number; approvedOt: number; hasPresence: boolean }> = {};
 
   for (const log of logs) {
     if (!log.shift_date || log.status === "absent") continue;
     if (!grouped[log.shift_date]) {
-      grouped[log.shift_date] = { worked: 0, fallbackOt: 0, hasPresence: false };
+      grouped[log.shift_date] = { worked: 0, approvedOt: 0, hasPresence: false };
     }
     if (log.check_in_at) {
       grouped[log.shift_date].hasPresence = true;
     }
     if (log.check_in_at && log.check_out_at) {
-      const diffMs = new Date(log.check_out_at).getTime() - new Date(log.check_in_at).getTime();
+      const effectiveStartMs = getEffectiveStartMs(
+        log.shift_date,
+        log.check_in_at,
+        log.shift_start_time ?? defaultShiftStartTime
+      );
+      const checkOutMs = new Date(log.check_out_at).getTime();
+      const diffMs = checkOutMs - effectiveStartMs;
       if (diffMs > 0) {
         grouped[log.shift_date].worked += Math.round(diffMs / 60000);
       }
-    } else if (log.overtime_minutes && log.overtime_minutes > 0) {
-      grouped[log.shift_date].fallbackOt += log.overtime_minutes;
+    }
+    if (log.overtime_approved && log.overtime_minutes && log.overtime_minutes > 0) {
+      grouped[log.shift_date].approvedOt += log.overtime_minutes;
     }
   }
 
@@ -58,8 +90,7 @@ export function calculateWorkHoursAndOvertime(
     const isFullDay = day.worked >= requiredMins;
     if (isFullDay) fullDays += 1;
 
-    const overtimeMinutes =
-      day.worked > requiredMins ? day.worked - requiredMins : day.fallbackOt;
+    const overtimeMinutes = day.approvedOt;
 
     totalWorkedMinutes += day.worked;
     totalOvertimeMinutes += overtimeMinutes;

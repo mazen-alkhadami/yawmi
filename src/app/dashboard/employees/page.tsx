@@ -255,8 +255,9 @@ export default function EmployeesManagementPage() {
     }
   };
 
-  const handleSendPasswordReset = async (empEmail?: string | null) => {
-    if (!empEmail) {
+  const handleSendPasswordReset = async (empEmail?: string | null, employeeName?: string | null) => {
+    const cleanEmail = empEmail?.trim();
+    if (!cleanEmail) {
       setActionMsg({
         type: "error",
         text: language === "ar" ? "لا يوجد بريد إلكتروني مسجل لهذا الموظف." : "No email registered for this employee.",
@@ -264,15 +265,23 @@ export default function EmployeesManagementPage() {
       return;
     }
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(empEmail, {
-        redirectTo: typeof window !== "undefined" ? `${window.location.origin}/reset-password` : undefined,
+      const res = await fetch("/api/auth/send-reset-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: cleanEmail,
+          employeeName: employeeName || undefined,
+        }),
       });
-      if (error) throw error;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || (language === "ar" ? "فشل إرسال رابط استعادة كلمة المرور." : "Failed to send reset link."));
+      }
       setActionMsg({
         type: "success",
         text: language === "ar"
-          ? `تم إرسال رابط استعادة كلمة المرور بنجاح إلى (${empEmail})!`
-          : `Password reset link sent successfully to (${empEmail})!`,
+          ? `تم إرسال رابط استعادة كلمة المرور بنجاح إلى (${cleanEmail})!`
+          : `Password reset link sent successfully to (${cleanEmail})!`,
       });
     } catch (err: any) {
       setActionMsg({
@@ -942,7 +951,7 @@ export default function EmployeesManagementPage() {
                               )}
                             </button>
                             <button
-                              onClick={() => handleSendPasswordReset(emp.email)}
+                              onClick={() => handleSendPasswordReset(emp.email, emp.full_name)}
                               className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition"
                               title={language === "ar" ? "إرسال رابط استعادة كلمة المرور" : "Send password reset link"}
                             >

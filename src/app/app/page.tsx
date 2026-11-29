@@ -17,7 +17,7 @@ import { AuthenticatedOnboardingPrompts } from "@/components/AuthenticatedOnboar
 import { triggerPushEvent } from "@/lib/push/triggerClient";
 import { verifyQrToken } from "@/lib/attendance/qr";
 import { calculateHaversineDistanceMeters } from "@/lib/attendance/geo";
-import { getRiyadhDateString } from "@/lib/attendance/date";
+import { getRiyadhDateString, getRiyadhTimeParts, parseTimeToMinutes, getEarlyCheckinStatus } from "@/lib/attendance/date";
 import { getOrCreateDeviceId, verifyDeviceBinding } from "@/lib/attendance/device";
 import {
   QuickUnlockSettings,
@@ -167,6 +167,7 @@ export default function EmployeeApp() {
   const [branch, setBranch] = useState<any>(null);
   const [shift, setShift] = useState<any>(null);
   const [availableShifts, setAvailableShifts] = useState<any[]>([]);
+  const [deviceMismatchLocked, setDeviceMismatchLocked] = useState(false);
 
   // Today's Attendance Log & History
   const [todayLog, setTodayLog] = useState<any>(null);
@@ -177,8 +178,9 @@ export default function EmployeeApp() {
   const [outgoingRequests, setOutgoingRequests] = useState<any[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<any[]>([]);
   const [newReqModalOpen, setNewReqModalOpen] = useState(false);
-  const [reqType, setReqType] = useState<"manual_edit" | "leave" | "permission" | "shift_change" | "device_reset">("leave");
+  const [reqType, setReqType] = useState<"manual_edit" | "leave" | "permission" | "shift_change" | "device_reset" | "overtime">("leave");
   const [reqReason, setReqReason] = useState("");
+  const [reqOvertimeMinutes, setReqOvertimeMinutes] = useState("60");
   const [reqDate, setReqDate] = useState(getRiyadhDateString());
   const [reqStartDate, setReqStartDate] = useState(getRiyadhDateString());
   const [reqEndDate, setReqEndDate] = useState(getRiyadhDateString());
@@ -501,6 +503,22 @@ export default function EmployeeApp() {
         router.push("/login");
         return;
       }
+
+      // Strict Device Binding Enforcement on /app mount
+      const currentDeviceId = getOrCreateDeviceId();
+      if (!prof.device_id && currentDeviceId) {
+        await supabase
+          .from("profiles")
+          .update({ device_id: currentDeviceId })
+          .eq("id", authUser.id);
+        prof.device_id = currentDeviceId;
+      } else if (prof.device_id && prof.device_id !== currentDeviceId) {
+        setProfile(prof);
+        setDeviceMismatchLocked(true);
+        setLoading(false);
+        return;
+      }
+
       setProfile(prof);
 
       const today = getRiyadhDateString();
@@ -1071,6 +1089,13 @@ export default function EmployeeApp() {
         payload.target_shift_name = availableShifts.find((s) => s.id === reqTargetShift)?.name || "";
       } else if (reqType === "device_reset") {
         payload.device_reason = reqReason.trim();
+      } else if (reqType === "overtime") {
+        const otMins = Math.max(1, Math.round(Number(reqOvertimeMinutes) || 0));
+        if (!reqReason.trim()) {
+          throw new Error("يرجى كتابة سبب أو مبرر العمل الإضافي.");
+        }
+        payload.date = reqDate;
+        payload.overtime_minutes = otMins;
       }
 
       let attachmentPath: string | null = null;
@@ -1147,6 +1172,22 @@ export default function EmployeeApp() {
     if (deviceCheck.isBound && !deviceCheck.matches) {
       alert(t("device_mismatch_error"));
       return;
+    }
+
+    // 2. Enforce Early Check-in Window (max 60 minutes before shift start in Asia/Riyadh)
+    if (type === "checkin" && shift?.shift1_start) {
+      const shiftEnd = shift.is_dual_shift && shift.shift2_end ? shift.shift2_end : shift.shift1_end;
+      const earlyCheck = getEarlyCheckinStatus(shift.shift1_start, shiftEnd);
+      if (!earlyCheck.allowed) {
+        setActionType(type);
+        setStep("error");
+        setFlowError(
+          `لا يمكن تسجيل الحضور قبل بداية الوردية بأكثر من 60 دقيقة. يفتح التسجيل الساعة ${earlyCheck.opensAt}.`
+        );
+        setSuccessInfo(null);
+        setActionModalOpen(true);
+        return;
+      }
     }
 
     setActionType(type);
@@ -1361,16 +1402,27 @@ export default function EmployeeApp() {
       }
 
       if (actionType === "checkin") {
+        if (shift?.shift1_start) {
+          const shiftEnd = shift.is_dual_shift && shift.shift2_end ? shift.shift2_end : shift.shift1_end;
+          const earlyCheck = getEarlyCheckinStatus(shift.shift1_start, shiftEnd, now);
+          if (!earlyCheck.allowed) {
+            setFlowError(
+              `لا يمكن تسجيل الحضور قبل بداية الوردية بأكثر من 60 دقيقة. يفتح التسجيل الساعة ${earlyCheck.opensAt}.`
+            );
+            setStep("error");
+            return;
+          }
+        }
+
         let lateMinutes = 0;
         let graceUsed = false;
 
         if (shift && shift.shift1_start) {
-          const [sHours, sMinutes] = shift.shift1_start.split(":").map(Number);
-          const shiftStart = new Date(now);
-          shiftStart.setHours(sHours, sMinutes, 0, 0);
+          const startMins = parseTimeToMinutes(shift.shift1_start);
+          const { totalMinutes: nowMins } = getRiyadhTimeParts(now);
 
-          if (now > shiftStart) {
-            const diffMinutes = Math.floor((now.getTime() - shiftStart.getTime()) / 60000);
+          if (startMins !== null && nowMins > startMins) {
+            const diffMinutes = nowMins - startMins;
             if (diffMinutes > 0) {
               const allowedGrace = shift.grace_minutes || 15;
               const weeklyGraceLimit = shift.weekly_grace_limit || 2;
@@ -1420,42 +1472,19 @@ export default function EmployeeApp() {
         if (lateMinutes > 0) msg += ` (تم تسجيل تأخير ${lateMinutes} دقيقة)`;
         setSuccessInfo(msg);
       } else {
-        let overtimeMinutes = 0;
-
-        if (shift) {
-          const endTimeStr = shift.is_dual_shift && shift.shift2_end ? shift.shift2_end : shift.shift1_end;
-          if (endTimeStr) {
-            const [eHours, eMinutes] = endTimeStr.split(":").map(Number);
-            const shiftEnd = new Date(now);
-            shiftEnd.setHours(eHours, eMinutes, 0, 0);
-
-            if (now > shiftEnd) {
-              const diffMinutes = Math.floor((now.getTime() - shiftEnd.getTime()) / 60000);
-              if (diffMinutes > 0) {
-                overtimeMinutes = diffMinutes;
-              }
-            }
-          }
-        }
-
+        // Overtime is never awarded automatically on check-out; only via approved overtime requests.
         if (todayLog) {
           const { error: upErr } = await supabase
             .from("attendance_logs")
             .update({
               check_out_at: now.toISOString(),
-              overtime_minutes: overtimeMinutes,
-              overtime_approved: false,
             })
             .eq("id", todayLog.id);
 
           if (upErr) throw upErr;
         }
 
-        let msg = t("checkout_success");
-        if (overtimeMinutes > 0) {
-          msg += ` (ساعات إضافية: ${overtimeMinutes} دقيقة - بانتظار الاعتماد)`;
-        }
-        setSuccessInfo(msg);
+        setSuccessInfo(t("checkout_success"));
       }
 
       setStep("success");
@@ -1506,6 +1535,8 @@ export default function EmployeeApp() {
         return t("req_type_device_reset");
       case "salary_confirmation":
         return t("req_type_salary_confirmation");
+      case "overtime":
+        return language === "ar" ? "طلب عمل إضافي (أوفر تايم)" : "Overtime Request";
       default:
         return type;
     }
@@ -1534,6 +1565,32 @@ export default function EmployeeApp() {
         );
     }
   };
+
+  if (deviceMismatchLocked) {
+    return (
+      <div
+        className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex items-center justify-center p-6 font-cairo"
+        dir="rtl"
+      >
+        <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900 shadow-2xl p-8 text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+            <Lock className="w-8 h-8" />
+          </div>
+          <h1 className="text-xl font-extrabold">تم حظر الوصول من هذا الجهاز</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-semibold">
+            هذا الحساب مرتبط بجهاز آخر. يرجى التواصل مع المدير لفك ارتباط الجهاز السابق.
+          </p>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition shadow-sm"
+          >
+            تسجيل الخروج
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!lockChecked) {
     return <AppSplashScreen language={language} />;
@@ -2223,6 +2280,11 @@ export default function EmployeeApp() {
                             {req.type === "shift_change" && (
                               <p>الشفت المطلوب: {req.payload?.target_shift_name || "غير محدد"}</p>
                             )}
+                            {req.type === "overtime" && (
+                              <p>
+                                التاريخ: {req.payload?.date} &bull; المدة المطلوبة: {req.payload?.overtime_minutes || 0} دقيقة
+                              </p>
+                            )}
                             {req.payload?.reason && <p>السبب: {req.payload.reason}</p>}
                           </div>
 
@@ -2716,6 +2778,7 @@ export default function EmployeeApp() {
                 >
                   <option value="leave">{t("req_type_leave")}</option>
                   <option value="permission">{t("req_type_permission")}</option>
+                  <option value="overtime">{language === "ar" ? "طلب عمل إضافي (أوفر تايم)" : "Overtime Request"}</option>
                   <option value="manual_edit">{t("req_type_manual_edit")}</option>
                   <option value="shift_change">{t("req_type_shift_change")}</option>
                   <option value="device_reset">{t("req_type_device_reset")}</option>
@@ -2781,6 +2844,36 @@ export default function EmployeeApp() {
                         className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono"
                       />
                     </div>
+                  </div>
+                </div>
+              )}
+
+              {reqType === "overtime" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">{t("req_date_label")}</label>
+                    <input
+                      type="date"
+                      required
+                      value={reqDate}
+                      onChange={(e) => setReqDate(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      {language === "ar" ? "المدة المطلوبة (بالدقائق)" : "Requested Minutes"}
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={15}
+                      max={720}
+                      step={15}
+                      value={reqOvertimeMinutes}
+                      onChange={(e) => setReqOvertimeMinutes(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono"
+                    />
                   </div>
                 </div>
               )}

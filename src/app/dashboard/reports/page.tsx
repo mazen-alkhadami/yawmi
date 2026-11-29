@@ -143,7 +143,7 @@ export default function MonthlyReportsPage() {
 
       let empQuery = supabase
         .from("profiles")
-        .select("id, full_name, job_title, branch_id, branch:branch_id(name)")
+        .select("id, full_name, job_title, branch_id, branch:branch_id(name), shift_template:shift_template_id(shift1_start)")
         .eq("company_id", company!.id)
         .in("role", ["employee", "branch_supervisor"]);
 
@@ -221,13 +221,14 @@ export default function MonthlyReportsPage() {
           empLogs.filter((l: any) => l.status !== "absent" && l.check_in_at).map((l: any) => l.shift_date)
         );
         const presentDays = presentDates.size;
-        const workSummary = calculateWorkHoursAndOvertime(empLogs, requiredDailyHours);
+        const workSummary = calculateWorkHoursAndOvertime(
+          empLogs,
+          requiredDailyHours,
+          emp.shift_template?.shift1_start
+        );
         const totalLate = empLogs.reduce((sum, l) => sum + (l.late_minutes || 0), 0);
         const graceUses = empLogs.filter((l) => l.grace_used).length;
-        const manualOt = empLogs
-          .filter((l) => l.overtime_approved)
-          .reduce((sum, l) => sum + (l.overtime_minutes || 0), 0);
-        const approvedOt = Math.max(workSummary.totalOvertimeMinutes, manualOt);
+        const approvedOt = workSummary.totalOvertimeMinutes;
         const manualEdits = empLogs.filter((l) => l.is_manual_edit).length;
 
         return {

@@ -48,6 +48,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, ...res });
     }
 
+    if (event === "login_security_alert") {
+      const res = await sendPushNotification(
+        { userIds: [user.id] },
+        { title, body: msgBody, url: url || "/app", category: event }
+      );
+      return NextResponse.json({ ok: true, ...res });
+    }
+
     if (event === "company_registered" || event === "onboarding_completed" || event === "upgrade_requested") {
       // Any authenticated user triggering their own company registration/onboarding/upgrade notifies super_admin
       const res = await sendPushNotification(
