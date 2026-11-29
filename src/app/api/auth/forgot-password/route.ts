@@ -49,11 +49,19 @@ export async function POST(request: Request) {
       );
     }
 
-    const origin =
-      request.headers.get("origin") ||
-      process.env.NEXT_PUBLIC_SITE_URL ||
-      "https://yawmi.app";
-    const redirectTo = `${origin.replace(/\/$/, "")}/reset-password`;
+    const envUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+    const originHeader = request.headers.get("origin")?.trim();
+    const hostHeader = request.headers.get("x-forwarded-host") || request.headers.get("host");
+    const protoHeader = request.headers.get("x-forwarded-proto") || "https";
+    const baseUrl = (
+      (envUrl && !envUrl.includes("localhost") ? envUrl : null) ||
+      originHeader ||
+      (hostHeader ? `${protoHeader}://${hostHeader}` : null) ||
+      envUrl ||
+      "https://yawmi.app"
+    ).replace(/\/$/, "");
+
+    const redirectTo = `${baseUrl}/reset-password`;
 
     const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
       type: "recovery",
@@ -64,7 +72,7 @@ export async function POST(request: Request) {
     emailCooldownMap.set(cleanEmail, now);
     ipRequestsMap.set(clientIp, [...recentIpHits, now]);
 
-    if (linkError || !linkData?.properties?.action_link) {
+    if (linkError || (!linkData?.properties?.hashed_token && !linkData?.properties?.action_link)) {
       // Do not leak account existence to public callers if email is not registered
       if (linkError?.message?.toLowerCase().includes("not found")) {
         return NextResponse.json({ ok: true });
@@ -74,6 +82,10 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    const directResetUrl = linkData.properties?.hashed_token
+      ? `${baseUrl}/reset-password?token_hash=${encodeURIComponent(linkData.properties.hashed_token)}&type=recovery`
+      : linkData.properties!.action_link;
 
     await sendYawmiEmail({
       to: cleanEmail,
@@ -89,7 +101,7 @@ export async function POST(request: Request) {
         </p>
       `,
       ctaText: "إعادة تعيين كلمة المرور",
-      ctaUrl: linkData.properties.action_link,
+      ctaUrl: directResetUrl,
     });
 
     return NextResponse.json({ ok: true });
