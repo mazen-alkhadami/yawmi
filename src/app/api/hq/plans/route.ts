@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { DEFAULT_PRICING_CONFIG } from "@/lib/usePlatformContact";
+import { normalizePricingConfig } from "@/lib/pricingConfig";
 
 const ALLOWED_PLANS = new Set(["starter", "pro", "business"]);
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -57,7 +57,16 @@ export async function POST(request: Request) {
 
     if (action === "update_platform_settings") {
       const s = body?.settings || {};
-      const pricing = s.pricing_config || {};
+      const incomingPricing = s.pricing_config || {};
+
+      // Fetch existing platform_settings row first so we safely merge with existing tiers
+      const { data: existingRow } = await admin
+        .from("platform_settings")
+        .select("id, pricing_config")
+        .limit(1)
+        .maybeSingle();
+
+      const existingPricing = normalizePricingConfig(existingRow?.pricing_config);
 
       const normalizeFeatures = (raw: unknown, fallback: string[]): string[] => {
         if (Array.isArray(raw)) {
@@ -70,6 +79,33 @@ export async function POST(request: Request) {
         }
         return fallback;
       };
+
+      const mergedPricing = normalizePricingConfig({
+        starter: {
+          monthly: toNonNegativeNumber(incomingPricing.starter?.monthly, existingPricing.starter.monthly),
+          annual: toNonNegativeNumber(incomingPricing.starter?.annual, existingPricing.starter.annual),
+          max_branches: toPositiveInt(incomingPricing.starter?.max_branches, existingPricing.starter.max_branches),
+          max_employees: toPositiveInt(incomingPricing.starter?.max_employees, existingPricing.starter.max_employees),
+          features_ar: normalizeFeatures(incomingPricing.starter?.features_ar, existingPricing.starter.features_ar),
+          features_en: normalizeFeatures(incomingPricing.starter?.features_en, existingPricing.starter.features_en),
+        },
+        pro: {
+          monthly: toNonNegativeNumber(incomingPricing.pro?.monthly, existingPricing.pro.monthly),
+          annual: toNonNegativeNumber(incomingPricing.pro?.annual, existingPricing.pro.annual),
+          max_branches: toPositiveInt(incomingPricing.pro?.max_branches, existingPricing.pro.max_branches),
+          max_employees: toPositiveInt(incomingPricing.pro?.max_employees, existingPricing.pro.max_employees),
+          features_ar: normalizeFeatures(incomingPricing.pro?.features_ar, existingPricing.pro.features_ar),
+          features_en: normalizeFeatures(incomingPricing.pro?.features_en, existingPricing.pro.features_en),
+        },
+        enterprise: {
+          monthly: toNonNegativeNumber(incomingPricing.enterprise?.monthly, existingPricing.enterprise.monthly),
+          annual: toNonNegativeNumber(incomingPricing.enterprise?.annual, existingPricing.enterprise.annual),
+          max_branches: toPositiveInt(incomingPricing.enterprise?.max_branches, existingPricing.enterprise.max_branches),
+          max_employees: toPositiveInt(incomingPricing.enterprise?.max_employees, existingPricing.enterprise.max_employees),
+          features_ar: normalizeFeatures(incomingPricing.enterprise?.features_ar, existingPricing.enterprise.features_ar),
+          features_en: normalizeFeatures(incomingPricing.enterprise?.features_en, existingPricing.enterprise.features_en),
+        },
+      });
 
       const payload = {
         commercial_reg_number:
@@ -115,50 +151,18 @@ export async function POST(request: Request) {
         global_announcement_severity: ["info", "warning", "urgent"].includes(s.global_announcement_severity)
           ? s.global_announcement_severity
           : "info",
-        pricing_config: {
-          starter: {
-            monthly: toNonNegativeNumber(pricing.starter?.monthly, DEFAULT_PRICING_CONFIG.starter.monthly),
-            annual: toNonNegativeNumber(pricing.starter?.annual, DEFAULT_PRICING_CONFIG.starter.annual),
-            max_branches: toPositiveInt(pricing.starter?.max_branches, DEFAULT_PRICING_CONFIG.starter.max_branches),
-            max_employees: toPositiveInt(pricing.starter?.max_employees, DEFAULT_PRICING_CONFIG.starter.max_employees),
-            features_ar: normalizeFeatures(pricing.starter?.features_ar, DEFAULT_PRICING_CONFIG.starter.features_ar),
-            features_en: normalizeFeatures(pricing.starter?.features_en, DEFAULT_PRICING_CONFIG.starter.features_en),
-          },
-          pro: {
-            monthly: toNonNegativeNumber(pricing.pro?.monthly, DEFAULT_PRICING_CONFIG.pro.monthly),
-            annual: toNonNegativeNumber(pricing.pro?.annual, DEFAULT_PRICING_CONFIG.pro.annual),
-            max_branches: toPositiveInt(pricing.pro?.max_branches, DEFAULT_PRICING_CONFIG.pro.max_branches),
-            max_employees: toPositiveInt(pricing.pro?.max_employees, DEFAULT_PRICING_CONFIG.pro.max_employees),
-            features_ar: normalizeFeatures(pricing.pro?.features_ar, DEFAULT_PRICING_CONFIG.pro.features_ar),
-            features_en: normalizeFeatures(pricing.pro?.features_en, DEFAULT_PRICING_CONFIG.pro.features_en),
-          },
-          enterprise: {
-            monthly: toNonNegativeNumber(pricing.enterprise?.monthly, DEFAULT_PRICING_CONFIG.enterprise.monthly),
-            annual: toNonNegativeNumber(pricing.enterprise?.annual, DEFAULT_PRICING_CONFIG.enterprise.annual),
-            max_branches: toPositiveInt(pricing.enterprise?.max_branches, DEFAULT_PRICING_CONFIG.enterprise.max_branches),
-            max_employees: toPositiveInt(pricing.enterprise?.max_employees, DEFAULT_PRICING_CONFIG.enterprise.max_employees),
-            features_ar: normalizeFeatures(pricing.enterprise?.features_ar, DEFAULT_PRICING_CONFIG.enterprise.features_ar),
-            features_en: normalizeFeatures(pricing.enterprise?.features_en, DEFAULT_PRICING_CONFIG.enterprise.features_en),
-          },
-        },
+        pricing_config: mergedPricing,
         updated_at: new Date().toISOString(),
       };
 
-      // Find existing platform_settings row reliably
-      const targetId =
-        typeof body?.id === "string" && UUID_REGEX.test(body.id) ? body.id : null;
+      const existingId =
+        existingRow?.id !== undefined && existingRow?.id !== null
+          ? existingRow.id
+          : body?.id !== undefined && body?.id !== null && String(body.id).trim() !== ""
+          ? body.id
+          : null;
 
-      let existingId = targetId;
-      if (!existingId) {
-        const { data: existingRow } = await admin
-          .from("platform_settings")
-          .select("id")
-          .limit(1)
-          .maybeSingle();
-        existingId = existingRow?.id || null;
-      }
-
-      if (existingId) {
+      if (existingId !== null) {
         const { data: updated, error } = await admin
           .from("platform_settings")
           .update(payload)
@@ -169,7 +173,13 @@ export async function POST(request: Request) {
         if (error) {
           return NextResponse.json({ error: error.message }, { status: 500 });
         }
-        return NextResponse.json({ ok: true, data: updated });
+        return NextResponse.json({
+          ok: true,
+          data: {
+            ...updated,
+            pricing_config: normalizePricingConfig(updated?.pricing_config),
+          },
+        });
       } else {
         const { data: inserted, error } = await admin
           .from("platform_settings")
@@ -180,7 +190,13 @@ export async function POST(request: Request) {
         if (error) {
           return NextResponse.json({ error: error.message }, { status: 500 });
         }
-        return NextResponse.json({ ok: true, data: inserted });
+        return NextResponse.json({
+          ok: true,
+          data: {
+            ...inserted,
+            pricing_config: normalizePricingConfig(inserted?.pricing_config),
+          },
+        });
       }
     }
 

@@ -319,8 +319,8 @@ export default function MarketingLandingPage() {
       nameEn: "Pro Business",
       badgeAr: "الأكثر طلباً وملاءمة",
       badgeEn: "Most Popular",
-      priceMonthly: pricingConfig.pro.monthly,
-      priceYearly: pricingConfig.pro.annual,
+      priceMonthly: pricingConfig?.pro?.monthly ?? 149,
+      priceYearly: pricingConfig?.pro?.annual ?? 1490,
       descAr: "الخيار الأمثل للشركات والمؤسسات المتوسطة التي تدير عدة فروع ومجموعات عمل.",
       descEn: "The premier solution for growing companies managing multi-branch operations.",
       featuresAr: [
@@ -353,8 +353,8 @@ export default function MarketingLandingPage() {
       nameEn: "Enterprise",
       badgeAr: "سعة غير محدودة",
       badgeEn: "Unlimited Scale",
-      priceMonthly: pricingConfig.enterprise.monthly,
-      priceYearly: pricingConfig.enterprise.annual,
+      priceMonthly: pricingConfig?.enterprise?.monthly ?? 349,
+      priceYearly: pricingConfig?.enterprise?.annual ?? 3490,
       descAr: "حل مؤسسي شامل لسلاسل المتاجر، المصانع، والشركات ذات الفروع الواسعة.",
       descEn: "End-to-end corporate solution for retail chains, factories, and nationwide enterprises.",
       featuresAr: [

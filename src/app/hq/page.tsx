@@ -779,7 +779,52 @@ export default function SuperAdminHQPage() {
         setNotifyMaintenancePush(false);
       }
 
-      await loadPlatformSettings();
+      if (data?.data) {
+        const savedRow = data.data;
+        const savedBank = savedRow.bank_transfer_details || {};
+        const savedPricing = normalizePricingConfig(savedRow.pricing_config);
+        setSettings((prev) => ({
+          ...prev,
+          id: savedRow.id ?? prev.id,
+          commercial_reg_number: savedRow.commercial_reg_number || "",
+          freelance_cert_number: savedRow.freelance_cert_number || "",
+          sbc_verification_url: savedRow.sbc_verification_url || "",
+          support_whatsapp: savedRow.support_whatsapp || "",
+          support_email: savedRow.support_email || "",
+          bank_name: savedBank.bank_name || "",
+          account_name: savedBank.account_name || "",
+          account_number: savedBank.account_number || "",
+          iban: savedBank.iban || "",
+          maintenance_mode: Boolean(savedRow.maintenance_mode),
+          maintenance_message:
+            savedRow.maintenance_message || "نجري تحديثاً سريعاً لتحسين الأداء، نعود خلال دقائق.",
+          global_announcement_active: Boolean(savedRow.global_announcement_active),
+          global_announcement_title: savedRow.global_announcement_title || "",
+          global_announcement_body: savedRow.global_announcement_body || "",
+          global_announcement_severity:
+            savedRow.global_announcement_severity === "warning" ||
+            savedRow.global_announcement_severity === "urgent"
+              ? savedRow.global_announcement_severity
+              : "info",
+          starter_monthly: savedPricing.starter?.monthly ?? DEFAULT_PRICING_CONFIG.starter.monthly,
+          starter_annual: savedPricing.starter?.annual ?? DEFAULT_PRICING_CONFIG.starter.annual,
+          starter_max_branches: savedPricing.starter?.max_branches ?? DEFAULT_PRICING_CONFIG.starter.max_branches,
+          starter_max_employees: savedPricing.starter?.max_employees ?? DEFAULT_PRICING_CONFIG.starter.max_employees,
+          starter_features_ar: (savedPricing.starter?.features_ar ?? DEFAULT_PRICING_CONFIG.starter.features_ar).join("\n"),
+          pro_monthly: savedPricing.pro?.monthly ?? DEFAULT_PRICING_CONFIG.pro.monthly,
+          pro_annual: savedPricing.pro?.annual ?? DEFAULT_PRICING_CONFIG.pro.annual,
+          pro_max_branches: savedPricing.pro?.max_branches ?? DEFAULT_PRICING_CONFIG.pro.max_branches,
+          pro_max_employees: savedPricing.pro?.max_employees ?? DEFAULT_PRICING_CONFIG.pro.max_employees,
+          pro_features_ar: (savedPricing.pro?.features_ar ?? DEFAULT_PRICING_CONFIG.pro.features_ar).join("\n"),
+          enterprise_monthly: savedPricing.enterprise?.monthly ?? DEFAULT_PRICING_CONFIG.enterprise.monthly,
+          enterprise_annual: savedPricing.enterprise?.annual ?? DEFAULT_PRICING_CONFIG.enterprise.annual,
+          enterprise_max_branches: savedPricing.enterprise?.max_branches ?? DEFAULT_PRICING_CONFIG.enterprise.max_branches,
+          enterprise_max_employees: savedPricing.enterprise?.max_employees ?? DEFAULT_PRICING_CONFIG.enterprise.max_employees,
+          enterprise_features_ar: (savedPricing.enterprise?.features_ar ?? DEFAULT_PRICING_CONFIG.enterprise.features_ar).join("\n"),
+        }));
+      } else {
+        await loadPlatformSettings();
+      }
       setSettingsSuccess(true);
       showHqToast(true, "تم حفظ إعدادات المنصة والباقات بنجاح ✓");
       setTimeout(() => setSettingsSuccess(false), 3000);
