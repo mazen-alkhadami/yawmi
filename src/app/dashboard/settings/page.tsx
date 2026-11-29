@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getCachedData, setCachedData } from "@/lib/instantCache";
 import { applyDynamicThemeColor, THEME_COLOR_PRESETS } from "@/lib/themeColor";
 import { normalizePricingConfig } from "@/lib/usePlatformContact";
+import { hasFeature } from "@/lib/planFeatures";
 import { PushNotificationToggle } from "@/components/PushNotificationToggle";
 import { triggerPushEvent } from "@/lib/push/triggerClient";
 import {
@@ -65,7 +66,7 @@ interface PlatformSettingsData {
 }
 
 export default function CompanySettingsPage() {
-  const { company, profile, refreshData, updateCompanyLocally } = useContext(CompanyDashboardContext);
+  const { company, profile, refreshData, updateCompanyLocally, requireFeature } = useContext(CompanyDashboardContext);
   const { t, dir } = useLanguage();
   const supabase = createClient();
 
@@ -106,8 +107,15 @@ export default function CompanySettingsPage() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
-      if (params.get("tab") === "subscription") {
+      const tab = params.get("tab");
+      if (tab === "subscription" || tab === "billing") {
         setActiveTab("subscription");
+      }
+      const upgradeParam = params.get("upgrade");
+      if (upgradeParam === "enterprise" || upgradeParam === "business") {
+        setRequestedPlan("business");
+      } else if (upgradeParam === "pro") {
+        setRequestedPlan("pro");
       }
     }
   }, []);
@@ -244,6 +252,7 @@ export default function CompanySettingsPage() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!company?.id) return;
+    if (!requireFeature("custom_branding")) return;
     setSavingProfile(true);
     setProfileSuccess(false);
 
@@ -259,19 +268,24 @@ export default function CompanySettingsPage() {
         primary_color: primaryColor,
       };
 
-      const { data, error } = await supabase
-        .from("companies")
-        .update(payload)
-        .eq("id", company.id)
-        .select("id, name, primary_color, logo_url, phone, email, commercial_register, address, daily_required_hours, custom_max_branches, custom_max_employees, custom_plan_notes, invite_code, plan, max_branches, max_employees, status, subscription_ends_at")
-        .single();
-
-      if (error) throw error;
+      const res = await fetch("/api/company/plan-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "update_branding", payload }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (json?.code === "UPGRADE_REQUIRED") {
+          requireFeature("custom_branding");
+          return;
+        }
+        throw new Error(json?.error || "Error saving company profile");
+      }
 
       // Update state and layout context immediately so brand color applies instantly
       applyDynamicThemeColor(primaryColor);
-      if (data) {
-        updateCompanyLocally(data);
+      if (json?.data) {
+        updateCompanyLocally(json.data);
       }
 
       setProfileSuccess(true);

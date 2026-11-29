@@ -63,7 +63,7 @@ interface ShiftTemplate {
 }
 
 export default function EmployeesManagementPage() {
-  const { company, profile: managerProfile } = useContext(CompanyDashboardContext);
+  const { company, profile: managerProfile, requireFeature, openFeatureUpgradeModal } = useContext(CompanyDashboardContext);
   const { t, language } = useLanguage();
   const supabase = createClient();
 
@@ -165,9 +165,10 @@ export default function EmployeesManagementPage() {
 
   const handleApprove = async (emp: EmployeeProfile) => {
     if (isLimitReached) {
-      setActionMsg({
-        type: "error",
-        text: `${t("employee_limit_reached")} (${currentCount}/${maxEmployees}). ${t("upgrade_prompt")}`,
+      openFeatureUpgradeModal({
+        titleAr: "تم الوصول للحد الأقصى للموظفين",
+        descriptionAr: `باقتك الحالية تسمح بـ ${maxEmployees} موظف فقط. قم بترقية باقتك الآن لإضافة موظفين جدد فوراً.`,
+        requiredPlan: company?.plan === "pro" ? "enterprise" : "pro",
       });
       return;
     }
@@ -249,15 +250,22 @@ export default function EmployeesManagementPage() {
   };
 
   const handleResetDevice = async (id: string) => {
+    if (!requireFeature("device_binding_audit")) return;
     if (!confirm(t("reset_device_confirm"))) return;
     try {
-      const { error } = await supabase
-        .from("profiles")
-        .update({ device_id: null })
-        .eq("id", id)
-        .eq("company_id", company!.id);
-
-      if (error) throw error;
+      const res = await fetch("/api/company/plan-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reset_device", employeeId: id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data?.code === "UPGRADE_REQUIRED") {
+          requireFeature("device_binding_audit");
+          return;
+        }
+        throw new Error(data?.error || "Failed to reset device binding.");
+      }
       setActionMsg({ type: "success", text: "تم فك ربط الجهاز بنجاح. يمكن للموظف الآن التسجيل من أي جهاز جديد." });
       await fetchData();
     } catch (err: any) {
@@ -338,6 +346,9 @@ export default function EmployeesManagementPage() {
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingEmp || !company?.id) return;
+    if (editRole === "branch_supervisor" && !requireFeature("supervisor_portal")) {
+      return;
+    }
     setSubmittingEdit(true);
 
     try {
@@ -1089,7 +1100,10 @@ export default function EmployeesManagementPage() {
                       name="role"
                       value="branch_supervisor"
                       checked={editRole === "branch_supervisor"}
-                      onChange={() => setEditRole("branch_supervisor")}
+                      onChange={() => {
+                        if (!requireFeature("supervisor_portal")) return;
+                        setEditRole("branch_supervisor");
+                      }}
                       className="text-indigo-600"
                     />
                     <span className="text-xs font-bold">{t("role_supervisor")}</span>

@@ -5,6 +5,7 @@ import { CompanyDashboardContext } from "../layout";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { createClient } from "@/lib/supabase/client";
 import { getCachedData, setCachedData } from "@/lib/instantCache";
+import { hasFeature } from "@/lib/planFeatures";
 import {
   ShieldCheck,
   Search,
@@ -26,7 +27,7 @@ interface AuditLogRecord {
 }
 
 export default function ManagementAuditLogPage() {
-  const { company } = useContext(CompanyDashboardContext);
+  const { company, openFeatureUpgradeModal } = useContext(CompanyDashboardContext);
   const { dir, language } = useLanguage();
   const supabase = createClient();
 
@@ -70,10 +71,12 @@ export default function ManagementAuditLogPage() {
   };
 
   useEffect(() => {
-    if (company?.id) {
+    if (company?.id && hasFeature(company?.plan, "device_binding_audit")) {
       loadAuditLogs();
+    } else if (company?.id) {
+      setLoading(false);
     }
-  }, [company?.id]);
+  }, [company?.id, company?.plan]);
 
   const getActionLabel = (type: string) => {
     const map: Record<string, { ar: string; en: string; color: string }> = {
@@ -139,6 +142,29 @@ export default function ManagementAuditLogPage() {
     }
     return true;
   });
+
+  if (!hasFeature(company?.plan, "device_binding_audit")) {
+    return (
+      <div className="p-8 rounded-3xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center space-y-4 max-w-lg mx-auto my-8 font-cairo" dir={dir}>
+        <div className="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
+          <ShieldCheck className="w-7 h-7" />
+        </div>
+        <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+          سجل التدقيق الأمني المتقدم 🔒
+        </h2>
+        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+          هذه الميزة متاحة ضمن باقة المنشآت الكبرى. قم بترقية باقتك الآن لتفعيل سجل التدقيق المتقدم فوراً.
+        </p>
+        <button
+          type="button"
+          onClick={() => openFeatureUpgradeModal({ feature: "device_binding_audit" })}
+          className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition"
+        >
+          ترقية الباقة الآن
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 font-cairo" dir={dir}>

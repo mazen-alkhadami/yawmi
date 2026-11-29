@@ -73,7 +73,7 @@ interface OvertimeLog {
 }
 
 export default function RequestsCenterPage() {
-  const { company, profile: managerProfile } = useContext(CompanyDashboardContext);
+  const { company, profile: managerProfile, requireFeature } = useContext(CompanyDashboardContext);
   const { t, language } = useLanguage();
   const supabase = createClient();
 
@@ -208,6 +208,7 @@ export default function RequestsCenterPage() {
 
   // Open review modal
   const openReview = (req: RequestRecord, action: "approve" | "reject") => {
+    if (!requireFeature("requests_workflow")) return;
     setSelectedRequest(req);
     setReviewAction(action);
     setReviewNote("");
@@ -410,6 +411,7 @@ export default function RequestsCenterPage() {
 
   // 1-Click Approve Overtime
   const handleApproveOvertime = async (logId: string) => {
+    if (!requireFeature("requests_workflow")) return;
     setApprovingOvertimeId(logId);
     setFeedback(null);
     try {

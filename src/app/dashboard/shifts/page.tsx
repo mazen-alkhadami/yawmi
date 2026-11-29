@@ -33,7 +33,7 @@ interface ShiftTemplate {
 }
 
 export default function ShiftTemplatesPage() {
-  const { company } = useContext(CompanyDashboardContext);
+  const { company, requireFeature } = useContext(CompanyDashboardContext);
   const { t } = useLanguage();
   const supabase = createClient();
 
@@ -91,6 +91,7 @@ export default function ShiftTemplatesPage() {
   }, [company?.id]);
 
   const openAddModal = () => {
+    if (shifts.length >= 1 && !requireFeature("multi_shifts_grace")) return;
     setEditingShift(null);
     setName("");
     setIsDualShift(false);
@@ -121,6 +122,14 @@ export default function ShiftTemplatesPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!company?.id) return;
+    if (!editingShift && shifts.length >= 1 && !requireFeature("multi_shifts_grace")) {
+      setModalOpen(false);
+      return;
+    }
+    if (Number(graceMinutes) !== 15 && !requireFeature("multi_shifts_grace")) {
+      setModalOpen(false);
+      return;
+    }
     setErrorMsg(null);
     setSubmitting(true);
 

@@ -43,7 +43,7 @@ interface Branch {
 }
 
 export default function BranchesPage() {
-  const { company } = useContext(CompanyDashboardContext);
+  const { company, openFeatureUpgradeModal } = useContext(CompanyDashboardContext);
   const { t, language } = useLanguage();
   const supabase = createClient();
 
@@ -109,6 +109,14 @@ export default function BranchesPage() {
   }, [company?.id]);
 
   const openAddModal = () => {
+    if (isLimitReached) {
+      openFeatureUpgradeModal({
+        titleAr: "تم الوصول للحد الأقصى للفروع",
+        descriptionAr: `باقتك الحالية تسمح بـ ${maxBranches} فرع فقط. قم بترقية باقتك الآن لإضافة فروع جديدة فوراً.`,
+        requiredPlan: company?.plan === "pro" ? "enterprise" : "pro",
+      });
+      return;
+    }
     setEditingBranch(null);
     setName("");
     setAddress("");
@@ -280,8 +288,7 @@ export default function BranchesPage() {
         <div>
           <button
             onClick={openAddModal}
-            disabled={isLimitReached}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 disabled:opacity-50 disabled:cursor-not-allowed transition"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 transition"
           >
             <Plus className="w-4 h-4" />
             <span>{t("add_branch_btn")}</span>

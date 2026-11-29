@@ -15,6 +15,8 @@ import { getCachedData, setCachedData, clearUserCache } from "@/lib/instantCache
 import { applyDynamicThemeColor } from "@/lib/themeColor";
 import { GlobalBroadcastBanner } from "@/components/GlobalBroadcastBanner";
 import { AuthenticatedOnboardingPrompts } from "@/components/AuthenticatedOnboardingPrompts";
+import { UpgradePromptModal, UpgradeModalPayload } from "@/components/UpgradePromptModal";
+import { hasFeature, PlanFeatureKey } from "@/lib/planFeatures";
 import { normalizePricingConfig, PricingConfig } from "@/lib/usePlatformContact";
 import {
   LayoutDashboard,
@@ -90,6 +92,8 @@ export interface CompanyContextData {
   refreshData: () => Promise<void>;
   updateCompanyLocally: (data: Partial<NonNullable<CompanyContextData["company"]>>) => void;
   openUpgradeModal: () => void;
+  openFeatureUpgradeModal: (payload: UpgradeModalPayload) => void;
+  requireFeature: (feature: PlanFeatureKey) => boolean;
 }
 
 export const CompanyDashboardContext = React.createContext<CompanyContextData>({
@@ -100,6 +104,8 @@ export const CompanyDashboardContext = React.createContext<CompanyContextData>({
   refreshData: async () => {},
   updateCompanyLocally: () => {},
   openUpgradeModal: () => {},
+  openFeatureUpgradeModal: () => {},
+  requireFeature: () => false,
 });
 
 export default function DashboardLayout({
@@ -113,6 +119,7 @@ export default function DashboardLayout({
   const supabase = createClient();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [featureUpgradePayload, setFeatureUpgradePayload] = useState<UpgradeModalPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<any>(null);
   const [company, setCompany] = useState<any>(null);
@@ -388,6 +395,12 @@ export default function DashboardLayout({
         refreshData: fetchSessionAndCompany,
         updateCompanyLocally,
         openUpgradeModal: () => setUpgradeModalOpen(true),
+        openFeatureUpgradeModal: (payload) => setFeatureUpgradePayload(payload),
+        requireFeature: (feature) => {
+          if (hasFeature(company?.plan, feature)) return true;
+          setFeatureUpgradePayload({ feature });
+          return false;
+        },
       }}
     >
       <div
@@ -878,6 +891,11 @@ export default function DashboardLayout({
           </div>
         </div>
       )}
+      <UpgradePromptModal
+        isOpen={!!featureUpgradePayload}
+        onClose={() => setFeatureUpgradePayload(null)}
+        payload={featureUpgradePayload}
+      />
       <AuthenticatedOnboardingPrompts />
     </CompanyDashboardContext.Provider>
   );

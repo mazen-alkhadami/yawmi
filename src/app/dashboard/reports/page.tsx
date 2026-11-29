@@ -13,6 +13,7 @@ import {
   formatSignedMinutes,
 } from "@/lib/attendance/workHours";
 import { getRiyadhDateString } from "@/lib/attendance/date";
+import { hasFeature } from "@/lib/planFeatures";
 import {
   FileBarChart2,
   Calendar,
@@ -62,7 +63,7 @@ interface MonthlyReportStatus {
 }
 
 export default function MonthlyReportsPage() {
-  const { company, profile } = useContext(CompanyDashboardContext);
+  const { company, profile, requireFeature } = useContext(CompanyDashboardContext);
   const { t, dir, language } = useLanguage();
   const supabase = createClient();
 
@@ -274,36 +275,27 @@ export default function MonthlyReportsPage() {
 
     try {
       const branchIdParam = selectedBranchId === "all" ? null : selectedBranchId;
-
-      if (monthStatus.id) {
-        // Update existing record
-        const { error } = await supabase
-          .from("monthly_reports")
-          .update({
-            status: "closed",
-            closed_by: profile.id,
-            closed_at: new Date().toISOString(),
-            is_exceptional_close: isExceptional,
-            close_note: isExceptional ? closeNote.trim() : null,
-          })
-          .eq("id", monthStatus.id);
-
-        if (error) throw error;
-      } else {
-        // Insert new closed record
-        const { error } = await supabase.from("monthly_reports").insert({
-          company_id: company.id,
-          branch_id: branchIdParam,
+      const res = await fetch("/api/company/plan-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "close_month",
+          monthStatusId: monthStatus.id || null,
+          branchId: branchIdParam,
           month: selectedMonth,
           year: selectedYear,
-          status: "closed",
-          closed_by: profile.id,
-          closed_at: new Date().toISOString(),
-          is_exceptional_close: isExceptional,
-          close_note: isExceptional ? closeNote.trim() : null,
-        });
-
-        if (error) throw error;
+          isExceptional,
+          closeNote,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data?.code === "UPGRADE_REQUIRED") {
+          setCloseModalOpen(false);
+          requireFeature("month_lock");
+          return;
+        }
+        throw new Error(data?.error || "تعذر إغلاق الشهر.");
       }
 
       setCloseModalOpen(false);
@@ -319,6 +311,7 @@ export default function MonthlyReportsPage() {
 
   // Export to Excel / CSV with UTF-8 BOM
   const handleExportCSV = () => {
+    if (!requireFeature("export_reports")) return;
     if (reportRows.length === 0) return;
 
     const headers = [
@@ -358,6 +351,7 @@ export default function MonthlyReportsPage() {
 
   // Print / PDF layout
   const handlePrint = () => {
+    if (!requireFeature("export_reports")) return;
     window.print();
   };
 
@@ -446,11 +440,16 @@ export default function MonthlyReportsPage() {
 
           <button
             onClick={handleExportCSV}
-            disabled={reportRows.length === 0}
+            disabled={reportRows.length === 0 && hasFeature(company?.plan, "export_reports")}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-750 transition text-slate-700 dark:text-slate-200 disabled:opacity-50 shadow-sm"
           >
             <Download className="w-3.5 h-3.5 text-emerald-600" />
             <span>{t("export_csv_btn")}</span>
+            {!hasFeature(company?.plan, "export_reports") && (
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                🔒 Pro
+              </span>
+            )}
           </button>
 
           <button
@@ -459,15 +458,28 @@ export default function MonthlyReportsPage() {
           >
             <Printer className="w-3.5 h-3.5 text-indigo-600" />
             <span>{t("print_report_btn")}</span>
+            {!hasFeature(company?.plan, "export_reports") && (
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                🔒 Pro
+              </span>
+            )}
           </button>
 
           {canClose && monthStatus.status !== "closed" && (
             <button
-              onClick={() => setCloseModalOpen(true)}
+              onClick={() => {
+                if (!requireFeature("month_lock")) return;
+                setCloseModalOpen(true);
+              }}
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 transition"
             >
               <Lock className="w-3.5 h-3.5" />
               <span>{t("close_month_btn")}</span>
+              {!hasFeature(company?.plan, "month_lock") && (
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-white/20 text-white">
+                  🔒 Enterprise
+                </span>
+              )}
             </button>
           )}
         </div>
